@@ -49,7 +49,7 @@ Les réglages sont dans `printer_data/config/zebu-screen/config.json`, modifiabl
 
 ## Mises à jour
 
-Automatiques, jamais pendant une impression ni pendant que l'on se sert de l'écran. Réglages permet de passer à la demande. Chaque archive est contrôlée par son empreinte SHA-256 avant d'être mise en place.
+Automatiques, jamais pendant une impression ni pendant que l'on se sert de l'écran. Réglages permet de passer à la demande. Chaque archive est contrôlée par son empreinte SHA-256 avant d'être mise en place. Le « curl » de Creality ne fait pas de HTTPS et GitHub refuse le wget de la K1 : les téléchargements passent par le curl d'Entware (installé tout seul s'il manque), sinon par le curl pour K1 de [k1-discovery](https://github.com/ballaswag/k1-discovery), comme Guppy Screen.
 
 ## Pas encore là
 

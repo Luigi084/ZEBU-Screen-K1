@@ -38,6 +38,7 @@ Le fichier se modifie depuis Fluidd ou Mainsail (onglet de configuration, dossie
 | `standby_min` | Minutes avant l'écran de veille, 0 pour jamais. `standby_printing` : `false` pour garder l'écran allumé pendant une impression. `standby_stars` : `false` pour l'heure seule |
 | `night` | `{"enabled": true, "start": "23:00", "end": "08:00", "level": 0.4}` |
 | `auto_update` | `true` : mise à jour seule, machine libre et écran non touché depuis 5 min. `false` : bouton dans Réglages |
+| `timezone` | Fuseau de l'horloge si celui de la K1 est faux (elle est souvent réglée sur l'heure d'Europe de l'Est) : règle POSIX, par exemple `CET-1CEST,M3.5.0,M10.5.0/3` pour la France. Vide : celui du système |
 | `touch` | Tactile mal orienté : `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Périphérique tactile, `/dev/input/event0` par défaut |
 | `wpa_supplicant` | Dossier des sockets de wpa_supplicant, `/var/run/wpa_supplicant` par défaut |

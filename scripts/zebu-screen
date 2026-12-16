@@ -9,9 +9,17 @@ INIT=/etc/init.d/S99zebu-screen
 
 previous_back() {
     # remet l'écran qui était là avant ZEBU Screen
-    [ -f "$BACKUP/S99guppyscreen" ] && mv -f "$BACKUP/S99guppyscreen" /etc/init.d/S99guppyscreen
+    # Guppy Screen seulement s'il est encore installé
+    if [ -f "$BACKUP/S99guppyscreen" ] && [ -x /usr/data/guppyscreen/guppyscreen ]; then
+        mv -f "$BACKUP/S99guppyscreen" /etc/init.d/S99guppyscreen
+    fi
     [ -f /usr/bin/display-server.zebu ] && mv -f /usr/bin/display-server.zebu /usr/bin/display-server
     [ -f /usr/bin/Monitor.zebu ] && mv -f /usr/bin/Monitor.zebu /usr/bin/Monitor
+    # écran de Creality désactivé par Guppy Screen, Guppy Screen retiré depuis : on le remet
+    if [ ! -x /etc/init.d/S99guppyscreen ]; then
+        [ -f /usr/bin/display-server.disabled ] && mv -f /usr/bin/display-server.disabled /usr/bin/display-server
+        [ -f /usr/bin/Monitor.disabled ] && mv -f /usr/bin/Monitor.disabled /usr/bin/Monitor
+    fi
     if [ -x /etc/init.d/S99guppyscreen ]; then
         /etc/init.d/S99guppyscreen start > /dev/null 2>&1
     elif [ -x /usr/bin/Monitor ]; then

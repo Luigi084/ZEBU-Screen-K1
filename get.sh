@@ -1,17 +1,37 @@
 #!/bin/sh
 # ZEBU Screen K1 : téléchargement de la dernière version, puis installation.
 #   wget --no-check-certificate -qO- https://raw.githubusercontent.com/Luigi084/ZEBU-Screen-K1/main/get.sh | sh
+#
+# Le « curl » de Creality ne fait pas de HTTPS et le wget de BusyBox est refusé par github.com :
+# on prend le curl d'Entware (installé au besoin), sinon le curl statique pour K1 de ballaswag (k1-discovery).
 BASE=https://github.com/Luigi084/ZEBU-Screen-K1/releases/latest/download
 T=/usr/data/zebu-screen-install
+STATE=/usr/data/zebu-screen-state
+OWN=$STATE/curl
+CA=/opt/etc/ssl/certs/ca-certificates.crt
+
+works() { [ -x "$1" ] && "$1" --version 2> /dev/null | grep -q -i 'https'; }
+
+CURL=
+for c in /opt/bin/curl "$OWN"; do works "$c" && { CURL=$c; break; }; done
+if [ -z "$CURL" ] && [ -x /opt/bin/opkg ]; then
+    echo "== curl (Entware)"
+    /opt/bin/opkg update > /dev/null 2>&1
+    /opt/bin/opkg install curl ca-bundle > /dev/null 2>&1
+    works /opt/bin/curl && CURL=/opt/bin/curl
+fi
+if [ -z "$CURL" ]; then
+    echo "== curl (k1-discovery)"
+    mkdir -p "$STATE"
+    wget -q --no-check-certificate -O "$OWN" https://raw.githubusercontent.com/ballaswag/k1-discovery/main/bin/curl && chmod 755 "$OWN"
+    works "$OWN" && CURL=$OWN
+fi
+[ -n "$CURL" ] || { echo "Aucun outil de téléchargement HTTPS / no HTTPS download tool"; exit 1; }
 
 fetch() {
-    for c in /opt/bin/curl curl; do
-        if command -v "$c" > /dev/null 2>&1 && "$c" -fsSL --connect-timeout 15 --max-time 300 -o "$2" "$1" 2> /dev/null; then
-            return 0
-        fi
-    done
-    wget -q -T 30 -O "$2" "$1" 2> /dev/null && return 0
-    wget -q -T 30 --no-check-certificate -O "$2" "$1" 2> /dev/null
+    if [ -f "$CA" ]; then "$CURL" -fsSL --cacert "$CA" --connect-timeout 15 --max-time 300 -o "$2" "$1"
+    else "$CURL" -fsSL --connect-timeout 15 --max-time 300 -o "$2" "$1" 2> /dev/null || "$CURL" -fsSL -k --connect-timeout 15 --max-time 300 -o "$2" "$1"
+    fi
 }
 
 rm -rf "$T" && mkdir -p "$T" && cd "$T" || exit 1

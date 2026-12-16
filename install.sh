@@ -77,6 +77,14 @@ if ! (curl -s -m 3 http://127.0.0.1:7125/server/info > /dev/null 2>&1 || wget -q
       "WARNING: Moonraker does not answer on port 7125. Install it (Guilouz's Helper Script): the screen needs it."
 fi
 
+# outil de téléchargement HTTPS pour les mises à jour (curl d'Entware ou de k1-discovery)
+if c=$(sh "$DIR/scripts/zebu-fetch" --prepare 2> /dev/null); then
+    m "   mises à jour : téléchargement par $c" "   updates: downloads with $c"
+else
+    m "ATTENTION : pas d'outil HTTPS, les mises à jour automatiques ne marcheront pas (voir zebu-screen journal)." \
+      "WARNING: no HTTPS tool, automatic updates will not work (see zebu-screen log)."
+fi
+
 /usr/bin/zebu-screen essai > /dev/null
 m "" ""
 m "ZEBU Screen $(cat "$DIR/VERSION") est à l'écran. Tant que vous ne l'adoptez pas, un redémarrage ramène l'écran précédent." \

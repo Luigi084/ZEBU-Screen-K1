@@ -38,6 +38,7 @@ Edit the file from Fluidd or Mainsail (configuration tab, `zebu-screen` folder),
 | `standby_min` | Minutes before the standby screen, 0 for never. `standby_printing`: `false` to keep the screen on during a print. `standby_stars`: `false` for the clock alone |
 | `night` | `{"enabled": true, "start": "23:00", "end": "08:00", "level": 0.4}` |
 | `auto_update` | `true`: updates by itself when the printer is free and the screen untouched for 5 min. `false`: button in Settings |
+| `timezone` | Clock time zone if the K1's is wrong (it is often set to Eastern European time): a POSIX rule, for example `CET-1CEST,M3.5.0,M10.5.0/3` for France. Empty: the system's |
 | `touch` | Touch in the wrong direction: `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Touch device, `/dev/input/event0` by default |
 | `wpa_supplicant` | wpa_supplicant socket folder, `/var/run/wpa_supplicant` by default |

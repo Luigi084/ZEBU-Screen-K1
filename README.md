@@ -49,7 +49,7 @@ Settings live in `printer_data/config/zebu-screen/config.json`, editable from Fl
 
 ## Updates
 
-Automatic, never during a print or while someone is using the screen. Settings lets you switch to on-demand. Every archive is checked against its SHA-256 fingerprint before it is put in place.
+Automatic, never during a print or while someone is using the screen. Settings lets you switch to on-demand. Every archive is checked against its SHA-256 fingerprint before it is put in place. Creality's "curl" has no HTTPS and GitHub rejects the K1's wget: downloads use Entware's curl (installed by itself if missing), otherwise the K1 curl from [k1-discovery](https://github.com/ballaswag/k1-discovery), as Guppy Screen does.
 
 ## Not there yet
 

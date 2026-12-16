@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifdef ZEBU_K1
@@ -202,6 +203,9 @@ int main(int argc, char **argv)
     snprintf(cpath, sizeof cpath, "%s/config.json", user_dir);
     config_load(config_path ? config_path : cpath, user_dir, here);
     if (theme) cJSON_ReplaceItemInObject(cfg.data, "theme", cJSON_CreateString(theme));
+    /* fuseau horaire de l'écran, si celui du système ne convient pas (règle POSIX, ex. CET-1CEST,M3.5.0,M10.5.0/3) */
+    const char *tz = config_str("timezone", "");
+    if (tz[0]) { setenv("TZ", tz, 1); tzset(); }
     i18n_load(here, user_dir);
     i18n_use(config_str("language", ""));
     themes_load(here, user_dir);

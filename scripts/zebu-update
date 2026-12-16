@@ -12,20 +12,8 @@ WORK=/usr/data/zebu-screen.tmp
 
 answer() { printf 'state=%s\nversion=%s\nmsg=%s\n' "$1" "$2" "$3" > "$OUT"; exit 0; }
 
-# téléchargement : d'abord un outil qui vérifie le certificat, sinon le wget de la K1 (comme Guppy Screen),
-# le contenu étant ensuite contrôlé par son empreinte SHA-256
-fetch() {
-    for c in /opt/bin/curl curl; do
-        if command -v "$c" > /dev/null 2>&1 && "$c" -fsSL --connect-timeout 15 --max-time 300 -o "$2" "$1" 2> /dev/null; then
-            return 0
-        fi
-    done
-    if command -v wget > /dev/null 2>&1; then
-        wget -q -T 30 -O "$2" "$1" 2> /dev/null && return 0
-        wget -q -T 30 --no-check-certificate -O "$2" "$1" 2> /dev/null && return 0
-    fi
-    return 1
-}
+# téléchargement : scripts/zebu-fetch (vrai curl, voir ce fichier)
+fetch() { sh "$DIR/scripts/zebu-fetch" "$1" "$2"; }
 
 # 1 si la version $1 est plus récente que $2
 newer() {
@@ -36,7 +24,7 @@ newer() {
 }
 
 current=$(cat "$DIR/VERSION" 2> /dev/null)
-command -v curl > /dev/null 2>&1 || command -v wget > /dev/null 2>&1 || answer error "" "No download tool (curl or wget) on this machine."
+sh "$DIR/scripts/zebu-fetch" --prepare > /dev/null || answer error "" "No download tool (curl or wget) on this machine."
 fetch "$BASE/VERSION" /tmp/zebu-latest || answer error "" "GitHub unreachable."
 latest=$(tr -d ' \r\n' < /tmp/zebu-latest)
 case "$latest" in [0-9]*.[0-9]*.[0-9]*) ;; *) answer error "" "GitHub unreachable." ;; esac

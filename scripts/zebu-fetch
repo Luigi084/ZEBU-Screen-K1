@@ -1,0 +1,53 @@
+#!/bin/sh
+# ZEBU Screen K1 : téléchargement HTTPS fiable sur la K1.
+#   zebu-fetch URL FICHIER     télécharge (code de sortie 0 si réussi)
+#   zebu-fetch --prepare       installe seulement l'outil de téléchargement
+#
+# Le « curl » de Creality (/usr/bin/curl) ne fait pas de HTTPS et le wget de BusyBox est refusé par GitHub
+# (TLS trop ancien). On utilise donc un vrai curl :
+#   1. celui d'Entware (/opt/bin/curl), installé au besoin avec ses certificats (opkg passe en HTTP) ;
+#   2. sinon le curl statique pour K1 de ballaswag (k1-discovery), comme l'installateur de Guppy Screen.
+STATE=/usr/data/zebu-screen-state
+LOG=/usr/data/printer_data/logs/zebu-screen.log
+OWN=$STATE/curl
+CA=/opt/etc/ssl/certs/ca-certificates.crt
+
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') zebu-fetch : $*" >> "$LOG"; }
+
+works() { [ -x "$1" ] && "$1" --version 2> /dev/null | grep -q -i 'https'; }
+
+find_curl() {
+    for c in /opt/bin/curl "$OWN"; do
+        if works "$c"; then CURL=$c; return 0; fi
+    done
+    if [ -x /opt/bin/opkg ]; then
+        log "installation de curl par Entware"
+        /opt/bin/opkg update >> "$LOG" 2>&1
+        /opt/bin/opkg install curl ca-bundle >> "$LOG" 2>&1
+        if works /opt/bin/curl; then CURL=/opt/bin/curl; return 0; fi
+    fi
+    log "téléchargement du curl statique pour K1 (k1-discovery)"
+    mkdir -p "$STATE"
+    wget -q --no-check-certificate -O "$OWN.tmp" https://raw.githubusercontent.com/ballaswag/k1-discovery/main/bin/curl >> "$LOG" 2>&1 \
+        && chmod 755 "$OWN.tmp" && mv -f "$OWN.tmp" "$OWN"
+    if works "$OWN"; then CURL=$OWN; return 0; fi
+    rm -f "$OWN.tmp"
+    log "aucun outil de téléchargement HTTPS utilisable"
+    return 1
+}
+
+find_curl || exit 2
+[ "$1" = "--prepare" ] && { echo "$CURL"; exit 0; }
+[ -n "$1" ] && [ -n "$2" ] || { echo "usage : zebu-fetch URL FICHIER"; exit 2; }
+
+# certificat vérifié quand les certificats sont là ; sinon le contenu reste contrôlé par son empreinte SHA-256
+if [ -f "$CA" ]; then
+    out=$("$CURL" -fsSL --cacert "$CA" --connect-timeout 15 --max-time 300 -o "$2" "$1" 2>&1) && exit 0
+else
+    out=$("$CURL" -fsSL --connect-timeout 15 --max-time 300 -o "$2" "$1" 2>&1) && exit 0
+    case "$out" in *certificate*|*SSL*|*issuer*)
+        out=$("$CURL" -fsSL -k --connect-timeout 15 --max-time 300 -o "$2" "$1" 2>&1) && exit 0 ;;
+    esac
+fi
+log "échec de $1 avec $CURL : $out"
+exit 1
