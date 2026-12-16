@@ -42,5 +42,7 @@ Le fichier se modifie depuis Fluidd ou Mainsail (onglet de configuration, dossie
 | `touch` | Tactile mal orienté : `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Périphérique tactile, `/dev/input/event0` par défaut |
 | `wpa_supplicant` | Dossier des sockets de wpa_supplicant, `/var/run/wpa_supplicant` par défaut |
+| `cfs_actions` | `true` : charger un emplacement du CFS et retirer le filament depuis l'écran. `false` par défaut (affichage seul) |
+| `cfs_material_db` | Base de matières du CFS, `/usr/data/creality/userdata/box/material_database.json` par défaut |
 
 Thèmes et langues personnels : dans `printer_data/config/zebu-screen/themes/` et `printer_data/config/zebu-screen/lang/`, ils s'ajoutent à ceux fournis (un fichier du même nom remplace l'original).

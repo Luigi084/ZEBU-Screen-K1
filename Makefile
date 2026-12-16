@@ -18,7 +18,8 @@ ALL_SRC   := $(APP_SRC) $(LVGL_SRC) $(CJSON)/cJSON.c
 
 COMMON    := -Isrc -I$(LVGL) -I$(CJSON) -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
              -DLV_INV_BUF_SIZE=128 -DAPP_VERSION=\"$(VERSION)\" -std=gnu11 \
-             -Wall -Wno-unused-parameter -Wno-missing-field-initializers -Wno-unused-function
+             -Wall -Wno-unused-parameter -Wno-missing-field-initializers -Wno-unused-function \
+             -MMD -MP
 
 # ---- K1 : Ingenic X2000E, MIPS32r2, NaN 2008, glibc 2.29 ; binaire statique, rien à installer
 CROSS     ?= mips-linux-gnu-
@@ -76,3 +77,6 @@ dist: build/zebu-screen
 
 clean:
 	rm -rf build
+
+# un en-tête modifié refait tous les fichiers qui l'incluent
+-include $(K1_OBJ:.o=.d) $(SIM_OBJ:.o=.d)

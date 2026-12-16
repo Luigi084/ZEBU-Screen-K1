@@ -73,6 +73,24 @@ typedef struct {
 
 typedef struct { char t[200]; bool err; } logline_t;
 
+/* CFS de Creality (module Klipper « box ») : un boîtier de 4 emplacements */
+enum { SLOT_EMPTY, SLOT_UNSET, SLOT_DEFINED };
+typedef struct {
+    int kind;                   /* vide, bobine sans description (sans RFID), décrite */
+    char name[48], material[24], brand[32];
+    bool has_color;
+    uint32_t color;             /* 0xRRGGBB */
+    int remain;                 /* mètres restants, -1 inconnu */
+} cfs_slot_t;
+
+typedef struct {
+    bool present;               /* objet « box » connecté */
+    int box;                    /* 1 à 4 : premier boîtier connecté */
+    char version[24];
+    cfs_slot_t slot[4];
+    int active;                 /* emplacement en cours (dernière commande T), -1 inconnu */
+} cfs_t;
+
 typedef struct {
     bool open;
     char title[128];
@@ -84,7 +102,7 @@ typedef struct {
 /* ce qui a changé depuis le dernier appel à printer_take_changes() */
 enum {
     CH_STATE = 1, CH_STRUCT = 2, CH_FILES = 4, CH_HISTORY = 8, CH_LOG = 16, CH_PROMPT = 32,
-    CH_THUMB = 64, CH_FILAMENT = 128, CH_PRESETS = 256
+    CH_THUMB = 64, CH_FILAMENT = 128, CH_PRESETS = 256, CH_CFS = 512
 };
 
 typedef struct {
@@ -103,6 +121,8 @@ typedef struct {
     logline_t log[MAX_LOG]; int nlog;
     prompt_t prompt;
     filament_t fil;
+    cfs_t cfs;
+    bool cfs_unload_macro, cfs_refresh_macro;
     /* aperçu de la pièce en cours : pixels BGRA (ordre LVGL ARGB8888), recadrés sur la pièce */
     uint8_t *thumb; int thumb_w, thumb_h; unsigned thumb_serial;
     /* historique : température et consigne */
@@ -149,5 +169,10 @@ void pr_list_dir(const char *path);
 void pr_start_filament(const char *action, double target);
 void pr_cancel_filament(void);
 void pr_filament_seen(void);
+/* CFS : relire les bobines, charger l'emplacement 0 à 3, décharger */
+void pr_cfs_refresh(void);
+void pr_cfs_load(int slot);
+void pr_cfs_unload(void);
+bool cfs_actions_allowed(void);
 
 #endif

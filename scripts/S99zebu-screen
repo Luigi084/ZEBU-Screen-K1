@@ -29,7 +29,10 @@ run() {
 stop_screen() {
     [ -f "$PIDF" ] && kill "$(cat "$PIDF")" 2> /dev/null
     rm -f "$PIDF"
-    killall -q zebu-screen 2> /dev/null
+    # le programme seul, reconnu par son chemin : jamais la commande « zebu-screen » qui nous appelle
+    for p in /proc/[0-9]*; do
+        [ "$(readlink "$p/exe" 2> /dev/null)" = "$DIR/zebu-screen" ] && kill "${p#/proc/}" 2> /dev/null
+    done
     return 0
 }
 

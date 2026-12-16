@@ -15,6 +15,7 @@
 - Six langues : français, anglais, allemand, espagnol, italien, portugais.
 - Reprend vos macros `PREHEAT_…`, ou vos préréglages de température de Fluidd ou Mainsail.
 - Chargement et déchargement du filament, buse chauffée d'abord.
+- **CFS** de Creality, s'il est branché : les quatre bobines (couleur, matière, mètres restants) sur l'accueil, pendant l'impression et dans Filament. Lecture seule par défaut : [le CFS](#le-cfs).
 - Wi-Fi réglable depuis l'écran, clavier compris. Un nouveau réseau n'est enregistré qu'une fois la connexion réussie : un mauvais mot de passe ne coupe jamais la K1 du réseau.
 - Fenêtres `action:prompt` des macros.
 - Mises à jour automatiques, jamais pendant une impression ; si une version ne démarre pas, la précédente revient toute seule.
@@ -43,6 +44,7 @@ L'écran bascule aussitôt. Tant que vous ne l'avez pas adopté, un redémarrage
 | `zebu-screen tourner` | image à l'envers : passe de 270° à 90° (ou l'inverse) |
 | `zebu-screen relancer` | redémarrer l'écran après un changement de réglages |
 | `zebu-screen journal` | voir les messages |
+| `zebu-screen retirer-guppy` | retirer Guppy Screen pour de bon, une fois ZEBU Screen adopté (garde ce que le Helper Script partage avec lui) |
 | `sh /usr/data/zebu-screen/install.sh --uninstall` | tout retirer (vos réglages restent) |
 
 Les réglages sont dans `printer_data/config/zebu-screen/config.json`, modifiables depuis Fluidd ou Mainsail : [réglages](docs/CONFIGURATION.fr.md). Le journal est dans `printer_data/logs/zebu-screen.log`.
@@ -50,6 +52,16 @@ Les réglages sont dans `printer_data/config/zebu-screen/config.json`, modifiabl
 ## Mises à jour
 
 Automatiques, jamais pendant une impression ni pendant que l'on se sert de l'écran. Réglages permet de passer à la demande. Chaque archive est contrôlée par son empreinte SHA-256 avant d'être mise en place. Le « curl » de Creality ne fait pas de HTTPS et GitHub refuse le wget de la K1 : les téléchargements passent par le curl d'Entware (installé tout seul s'il manque), sinon par le curl pour K1 de [k1-discovery](https://github.com/ballaswag/k1-discovery), comme Guppy Screen.
+
+## Le CFS
+
+![CFS](docs/cfs-fr.png)
+
+Avec un CFS branché, la touche Filament de l'accueil montre ses quatre bobines, l'impression montre celle en cours, et la page Filament s'ouvre sur un onglet CFS : une carte par emplacement avec sa couleur, sa matière (lue dans la base de matières de Creality), sa marque et ce qu'il reste. **Lire les bobines** relance la lecture RFID (jamais pendant une impression).
+
+Charger un emplacement ou retirer le filament depuis l'écran est **désactivé par défaut**. Pour l'activer, ajoutez `"cfs_actions": true` à `config.json`, puis `zebu-screen relancer`. Chaque action demande confirmation et reste impossible pendant une impression.
+
+Creality ne documente pas le CFS : tout vient du travail de la communauté, en particulier [K1C-CFS-POWER-SCREEN](https://github.com/borferkic/K1C-CFS-POWER-SCREEN). Je n'ai pas de CFS : si quelque chose cloche chez vous, ouvrez une *issue* avec la sortie de `wget -qO- "http://127.0.0.1:7125/printer/objects/query?box"`.
 
 ## Pas encore là
 
@@ -60,7 +72,7 @@ Caméra, maillage du plateau, input shaper, calibration Z, macros avec paramètr
 ```
 make deps && make sim
 pip install websockets pillow
-python3 tools/sim_moonraker.py --state printing &
+python3 tools/sim_moonraker.py --state printing --cfs &
 ./build/zebu-screen-sim --host 127.0.0.1 --size 800x480
 ```
 

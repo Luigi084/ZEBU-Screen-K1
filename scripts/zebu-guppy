@@ -1,0 +1,122 @@
+#!/bin/sh
+# ZEBU Screen K1 : retire Guppy Screen pour de bon, sans toucher à ce qu'il partage avec le Helper Script.
+#
+#   zebu-screen retirer-guppy [-y]
+#
+# Guppy Screen et la fonction « Improved Shapers » du Helper Script de Guilouz installent tous deux
+# klippy/extras/calibrate_shaper_config.py et modifient gcode_macro.cfg de la même façon. Tant que
+# printer.cfg inclut Helper-Script/improved-shapers, ces deux éléments restent en place.
+DIR=/usr/data/zebu-screen
+STATE=/usr/data/zebu-screen-state
+BACKUP=$STATE/ecran-precedent
+GUPPY=/usr/data/guppyscreen
+CFG=/usr/data/printer_data/config
+PRINTER_CFG=$CFG/printer.cfg
+MACROS_CFG=$CFG/gcode_macro.cfg
+EXTRAS=/usr/share/klipper/klippy/extras
+HELPER_SHAPERS=/usr/data/helper-script/files/improved-shapers/calibrate_shaper_config.py
+
+say() { echo "$*"; }
+
+[ "$(id -u)" = 0 ] || { say "À lancer en root."; exit 1; }
+
+if [ ! -f "$STATE/adopte" ]; then
+    say "ZEBU Screen n'est pas encore l'écran de la machine : lancez d'abord « zebu-screen garder »."
+    exit 1
+fi
+
+# jamais pendant une impression : Klipper redémarre à la fin
+state=$(python3 - << 'EOF' 2> /dev/null
+import json, urllib.request
+try:
+    r = urllib.request.urlopen("http://127.0.0.1:7125/printer/objects/query?print_stats", timeout=3)
+    print(json.load(r)["result"]["status"]["print_stats"]["state"])
+except Exception:
+    print("inconnu")
+EOF
+)
+case "$state" in
+    printing|paused) say "Une impression est en cours : réessayez une fois qu'elle est terminée."; exit 1 ;;
+esac
+
+shapers=0
+grep -q "^\[include Helper-Script/improved-shapers/" "$PRINTER_CFG" 2> /dev/null && shapers=1
+
+say "Retrait de Guppy Screen :"
+say "  - programme ($GUPPY), service, modules Klipper propres à Guppy"
+say "  - ligne [include GuppyScreen/*.cfg] de printer.cfg et dossier config/GuppyScreen"
+if [ $shapers = 1 ]; then
+    say "  « Improved Shapers » du Helper Script est utilisé : son module et gcode_macro.cfg restent tels quels."
+fi
+say "Klipper et Moonraker redémarrent à la fin. Une copie de printer.cfg et gcode_macro.cfg est gardée."
+if [ "$1" != "-y" ]; then
+    printf "Continuer ? [o/N] "
+    read -r ok
+    case "$ok" in o|O|oui|y|Y|yes) ;; *) say "Rien n'a été modifié."; exit 0 ;; esac
+fi
+
+stamp=$(date +%Y%m%d-%H%M%S)
+save="$STATE/avant-retrait-guppy-$stamp"
+mkdir -p "$save"
+[ -f "$PRINTER_CFG" ] && cp -p "$PRINTER_CFG" "$save/"
+[ -f "$MACROS_CFG" ] && cp -p "$MACROS_CFG" "$save/"
+
+# programme et service
+[ -x /etc/init.d/S99guppyscreen ] && /etc/init.d/S99guppyscreen stop > /dev/null 2>&1
+killall -q guppyscreen 2> /dev/null
+rm -f /etc/init.d/S99guppyscreen "$BACKUP/S99guppyscreen"
+
+# un module est gardé s'il est encore déclaré ailleurs que dans GuppyScreen/
+used_elsewhere() {
+    find "$CFG" -name '*.cfg' ! -path "$CFG/GuppyScreen/*" -exec grep -l "^\[$1" {} + 2> /dev/null | grep -q .
+}
+for m in guppy_module_loader guppy_config_helper tmcstatus; do
+    if used_elsewhere "$m"; then
+        say "  $m.py gardé : encore utilisé par votre configuration"
+    else
+        rm -f "$EXTRAS/$m.py" "$EXTRAS/$m.pyc"
+    fi
+done
+
+# calibrate_shaper_config.py : celui de Guppy part, celui du Helper Script reste (ou revient)
+csc="$EXTRAS/calibrate_shaper_config.py"
+target=$(readlink "$csc" 2> /dev/null)
+if [ $shapers = 1 ]; then
+    if [ -f "$HELPER_SHAPERS" ] && { [ ! -e "$csc" ] || case "$target" in "$GUPPY"/*) true ;; *) false ;; esac; }; then
+        ln -sf "$HELPER_SHAPERS" "$csc"
+        rm -f "$EXTRAS/calibrate_shaper_config.pyc"
+        say "  calibrate_shaper_config.py relié au Helper Script"
+    fi
+else
+    case "$target" in
+        "$GUPPY"/*) rm -f "$csc" "$EXTRAS/calibrate_shaper_config.pyc" ;;
+    esac
+fi
+
+# bibliothèques de Guppy, seulement si ce sont bien ses liens
+for l in /lib/libeinfo.so.1 /lib/librc.so.1; do
+    case "$(readlink "$l" 2> /dev/null)" in "$GUPPY"/*) rm -f "$l" ;; esac
+done
+
+# configuration
+if grep -q "^\[include GuppyScreen/" "$PRINTER_CFG" 2> /dev/null; then
+    sed -i '/^\[include GuppyScreen\//d' "$PRINTER_CFG"
+fi
+rm -rf "$CFG/GuppyScreen"
+if [ $shapers = 0 ] && grep -q "#variable_autotune_shapers:" "$MACROS_CFG" 2> /dev/null; then
+    sed -i 's/#variable_autotune_shapers:/variable_autotune_shapers:/' "$MACROS_CFG"
+    say "  gcode_macro.cfg : réglage d'origine variable_autotune_shapers remis"
+fi
+rm -rf "$GUPPY"
+sync
+
+say "Redémarrage de Moonraker et de Klipper…"
+if [ -x /etc/init.d/S56moonraker_service ]; then
+    /etc/init.d/S56moonraker_service stop > /dev/null 2>&1
+    sleep 1
+    /etc/init.d/S56moonraker_service start > /dev/null 2>&1
+fi
+[ -x /etc/init.d/S55klipper_service ] && /etc/init.d/S55klipper_service restart > /dev/null 2>&1
+
+say "Guppy Screen est retiré. Copies des fichiers modifiés : $save"
+say "« zebu-screen retour » remettra désormais l'écran de Creality."

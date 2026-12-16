@@ -233,5 +233,22 @@
  "GitHub unreachable.": "GitHub non raggiungibile.",
  "Download failed.": "Download non riuscito.",
  "The downloaded archive is damaged.": "L'archivio scaricato è danneggiato.",
- "No download tool (curl or wget) on this machine.": "Nessuno strumento di download (curl o wget) su questa macchina."
+ "No download tool (curl or wget) on this machine.": "Nessuno strumento di download (curl o wget) su questa macchina.",
+ "Extruder": "Estrusore",
+ "Empty": "Vuoto",
+ "Unknown spool": "Bobina sconosciuta",
+ "No RFID tag": "Senza etichetta RFID",
+ "In use": "In uso",
+ "about %1 m left": "circa %1 m rimasti",
+ "Read spools": "Leggi bobine",
+ "Reading the spools…": "Lettura delle bobine…",
+ "Command sent to the CFS.": "Comando inviato al CFS.",
+ "Load slot %1?": "Caricare lo slot %1?",
+ "The CFS unloads the current filament, then feeds this one to the nozzle.": "Il CFS scarica il filamento attuale, poi porta questo fino all'ugello.",
+ "Unload the filament?": "Scaricare il filamento?",
+ "The CFS pulls the filament back out of the nozzle into its slot.": "Il CFS riporta il filamento dall'ugello al suo slot.",
+ "This slot is empty.": "Questo slot è vuoto.",
+ "Not available while printing.": "Non disponibile durante la stampa.",
+ "Tap a slot to load it.": "Tocca uno slot per caricarlo.",
+ "Read only: loading is turned off (cfs_actions).": "Sola lettura: caricamento disattivato (cfs_actions)."
 }

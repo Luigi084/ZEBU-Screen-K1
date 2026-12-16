@@ -67,6 +67,12 @@ lv_obj_t *graph(lv_obj_t *parent, int x, int y, int w, int h, const int *idx, in
 /* liste qui défile : contenu de hauteur libre */
 lv_obj_t *scroller(lv_obj_t *parent, int x, int y, int w, int h);
 
+/* dessus d'une touche, pour y poser d'autres éléments */
+lv_obj_t *btn_cap(lv_obj_t *b);
+/* pastille ronde d'un emplacement du CFS : couleur, vide en pointillé, « ? » sans couleur */
+lv_obj_t *swatch(lv_obj_t *parent, int x, int y, int d);
+void swatch_set(lv_obj_t *o, const cfs_slot_t *s, bool active);
+
 /* ------------------------------------------------------------ cadre (ui.c) */
 typedef struct {
     int W, H;               /* taille logique de l'écran (après rotation) */

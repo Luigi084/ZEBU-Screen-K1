@@ -1,0 +1,5 @@
+{"result": {"list": [
+ {"base": {"id": "101001", "brand": "Creality", "name": "Hyper PLA", "meterialType": "PLA"}, "kvParam": {"default_filament_colour": "#FFFFFF"}},
+ {"base": {"id": "104001", "brand": "Creality", "name": "CR-PETG", "meterialType": "PETG"}, "kvParam": {"default_filament_colour": "#FFFFFF"}},
+ {"base": {"id": "103001", "brand": "Creality", "name": "Hyper ABS", "meterialType": "ABS"}, "kvParam": {}}
+]}}

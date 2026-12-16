@@ -42,5 +42,7 @@ Edit the file from Fluidd or Mainsail (configuration tab, `zebu-screen` folder),
 | `touch` | Touch in the wrong direction: `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Touch device, `/dev/input/event0` by default |
 | `wpa_supplicant` | wpa_supplicant socket folder, `/var/run/wpa_supplicant` by default |
+| `cfs_actions` | `true`: load a CFS slot and unload from the screen. `false` by default (display only) |
+| `cfs_material_db` | CFS material database, `/usr/data/creality/userdata/box/material_database.json` by default |
 
 Your own themes and languages: in `printer_data/config/zebu-screen/themes/` and `printer_data/config/zebu-screen/lang/`, added to the bundled ones (a file with the same name replaces the original).

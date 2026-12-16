@@ -127,6 +127,11 @@ class Sim:
         for n, (c, s, t, p, *_r) in FILES.items():
             self.thumbs[n] = part_png(400, c, s, t, p)
         self.cams, self.cam = a.cam, Cameras(a.port + 100, self.thumbs[list(FILES)[0]])
+        # CFS de Creality (objet « box ») : A décrite par RFID, B décrite, C sans étiquette, D vide
+        self.cfs = a.cfs
+        self.box = {"vender": ["Creality", "Creality", "-1", "-1"], "material_type": ["101001", "104001", "-1", "-1"],
+                    "color_value": ["0E14E2C", "0F2F2F2", "0F5A623", "-1"], "remain_len": ["212", "86", "-1", "-1"]}
+        self.t_cmd = "T1A" if a.state != "standby" else ""
 
     def emergency(self):
         self.klippy, self.msg = "shutdown", "Arrêt d'urgence demandé.\nUtilisez FIRMWARE_RESTART pour repartir."
@@ -163,6 +168,10 @@ class Sim:
         st["extruder"]["can_extrude"] = HEATERS["extruder"][0] > 170
         for k, t in SENSORS.items():
             st[k] = {"temperature": t}
+        if self.cfs:
+            off = {"state": "None", "version": "-1"}
+            st["box"] = {"state": "connect", "t_command": self.t_cmd,
+                         "T1": {"state": "connect", "version": "1.1.3", **self.box}, "T2": off, "T3": off, "T4": off}
         return st
 
     async def send(self, method, params):
@@ -185,7 +194,17 @@ class Sim:
                 continue
             c, kv = w[0].upper(), dict(x.split("=", 1) for x in w[1:] if "=" in x)
             num = {x[0].upper(): float(x[1:]) for x in w[1:] if re.fullmatch(r"[A-Za-z]-?[\d.]+", x)}
-            if c == "SET_HEATER_TEMPERATURE":
+            if self.cfs and re.fullmatch(r"T[0-3]", c):
+                await asyncio.sleep(1.0)
+                self.t_cmd = "T1" + "ABCD"[int(c[1])]
+                await self.say(f"// CFS : emplacement {'ABCD'[int(c[1])]} chargé")
+            elif self.cfs and c == "BOX_QUIT_MATERIAL":
+                await asyncio.sleep(1.0)
+                self.t_cmd = ""
+                await self.say("// CFS : filament retiré")
+            elif self.cfs and c == "BOX_INFO_REFRESH":
+                self.box["remain_len"][0] = str(int(self.box["remain_len"][0]) - 1)
+            elif c == "SET_HEATER_TEMPERATURE":
                 for k, h in HEATERS.items():
                     if k.split()[-1] == kv["HEATER"]:
                         h[1] = float(kv["TARGET"])
@@ -315,6 +334,11 @@ class Sim:
             return {"state": self.klippy, "state_message": self.msg}
         if m == "printer.objects.list":
             return {"objects": list(self.status()) + ["gcode_macro " + x for x in MACROS]}
+        if m == "printer.gcode.help":
+            h = {"G28": "Home", "SET_HEATER_TEMPERATURE": "Set heater"}
+            if self.cfs:
+                h.update(BOX_QUIT_MATERIAL="Unload", BOX_INFO_REFRESH="Refresh")
+            return h
         if m == "printer.objects.query":
             st = {k: {"max_temp": h[2]} for k, h in HEATERS.items()}
             st["extruder"]["max_extrude_only_distance"] = 50.0
@@ -420,6 +444,7 @@ async def main():
     ap.add_argument("--cam", default="one", help="caméras : one, two, webrtc, video, off ou none")
     ap.add_argument("--web", default="", help="préréglages : fluidd ou mainsail")
     ap.add_argument("--at", type=float, default=0.37)
+    ap.add_argument("--cfs", action="store_true", help="CFS de Creality branché (objet box)")
     a = ap.parse_args()
     global WEB, BARE
     WEB, BARE = a.web, a.bare

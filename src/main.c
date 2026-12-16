@@ -1,7 +1,7 @@
 /* ZEBU Screen K1 - point d'entrée : écran, tactile, boucle principale.
  *
  *   zebu-screen [--config fichier.json] [--host 192.168.1.50[:7125]]
- *   Sur PC (version de test) : --size 800x480, --shot capture.ppm --wait 4, --page heat, --settings theme, --sleep
+ *   Sur PC (version de test) : --size 800x480, --shot capture.ppm --wait 4, --page heat, --settings theme, --sleep, --tap x,y,…
  *
  * Copyright (C) 2026 Luigi Laplace
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
@@ -163,6 +163,21 @@ static void save_ppm(const char *path)
     fclose(f);
 }
 
+/* tests sur PC : touches simulées (--tap x,y,x,y…), une toutes les 0,8 s */
+static int taps[32], ntaps, tap_i;
+static double taps_from = -1;
+static void tap_read(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    (void)indev;
+    data->state = LV_INDEV_STATE_RELEASED;
+    if (taps_from < 0 || tap_i >= ntaps) return;
+    double t = now_mono() - taps_from - (tap_i / 2) * 0.8;
+    data->point.x = taps[tap_i];
+    data->point.y = taps[tap_i + 1];
+    if (t >= 0 && t < 0.12) data->state = LV_INDEV_STATE_PRESSED;
+    else if (t >= 0.12) tap_i += 2;
+}
+
 static uint32_t tick_ms(void) { return (uint32_t)(now_mono() * 1000); }
 
 int main(int argc, char **argv)
@@ -185,6 +200,11 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--keypad") && v) { keypad = atoi(v); i++; }
         else if (!strcmp(a, "--wifi-net") && v) { wnet = atoi(v); i++; }
         else if (!strcmp(a, "--filament")) filament = true;
+        else if (!strcmp(a, "--tap") && v) {
+            for (char *t = strtok(strdup(v), ","); t && ntaps < 32; t = strtok(NULL, ",")) taps[ntaps++] = atoi(t);
+            ntaps &= ~1;
+            i++;
+        }
         else if (!strcmp(a, "--version")) { printf("%s %s\n", APP_NAME, APP_VERSION); return 0; }
         else { fprintf(stderr, "%s %s\nOption inconnue : %s\n", APP_NAME, APP_VERSION, a); return 2; }
     }
@@ -247,6 +267,12 @@ int main(int argc, char **argv)
             b1 = malloc((size_t)w * 60 * 4);
             lv_display_set_buffers(disp, b1, NULL, (uint32_t)(w * 60 * 4), LV_DISPLAY_RENDER_MODE_PARTIAL);
             lv_display_set_flush_cb(disp, mem_flush);
+            if (ntaps) {
+                lv_indev_t *in = lv_indev_create();
+                lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
+                lv_indev_set_read_cb(in, tap_read);
+                lv_indev_set_display(in, disp);
+            }
         }
     }
     lv_display_set_default(disp);
@@ -282,6 +308,7 @@ int main(int argc, char **argv)
             if (sub) { scopy(U.settings, sub, sizeof U.settings); ui_reload_page(); }
             if (keypad >= 0) ui_keypad(keypad);
             if (wnet >= 0) wifi_open(wnet);
+            taps_from = now_mono() + 0.3;
             if (sleep_now) {
                 config_set("standby_min", cJSON_CreateNumber(0.001));
             }

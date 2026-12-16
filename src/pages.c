@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <stdarg.h>
+#include <strings.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,17 @@ static void show(lv_obj_t *o, bool on)
     else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* ============================================================ CFS : pastilles */
+/* rangée de 4 pastilles ; d : diamètre, gap : écart */
+static void cfs_row(lv_obj_t *parent, int x, int y, int d, int gap, lv_obj_t **sw)
+{
+    for (int i = 0; i < 4; i++) sw[i] = swatch(parent, x + i * (d + gap), y, d);
+}
+static void cfs_row_set(lv_obj_t **sw)
+{
+    for (int i = 0; i < 4; i++) if (sw[i]) swatch_set(sw[i], &P.cfs.slot[i], P.cfs.active == i);
+}
+
 /* ============================================================ accueil */
 enum { V_READY, V_PRINT, V_FILAMENT };
 
@@ -46,6 +58,8 @@ static struct {
     heater_row_t rows[4];
     int nrows;
     lv_obj_t *graph;
+    lv_obj_t *sw[4];
+    bool cfs;
 } R;
 
 static void act_print(void *ud) { (void)ud; ui_go("files"); }
@@ -101,8 +115,16 @@ static void ready_create(lv_obj_t *body)
     bool vert = kh > 84;
     btn(body, qx, qy, cw, kh, (btn_opt_t){ .label = tr("Print"), .icon = "printer-3d-nozzle", .kind = K_ACCENT, .vertical = vert,
                                            .size = 22, .icon_size = 50, .cb = act_print });
-    btn(body, qx + cw + 10, qy, cw, kh, (btn_opt_t){ .label = tr("Filament"), .icon = "swap-horizontal", .vertical = vert,
-                                                     .size = 22, .icon_size = 50, .cb = act_filament });
+    lv_obj_t *fb = btn(body, qx + cw + 10, qy, cw, kh, (btn_opt_t){ .label = tr("Filament"), .icon = "swap-horizontal", .vertical = vert,
+                                                                    .size = 22, .icon_size = 50, .cb = act_filament });
+    /* CFS : les 4 bobines en bas de la touche Filament */
+    memset(R.sw, 0, sizeof R.sw);
+    R.cfs = P.cfs.present;
+    if (R.cfs) {
+        int ch = kh - TH->relief, d = vert ? 16 : 12, gap = vert ? 8 : 5, rw = 4 * d + 3 * gap;
+        cfs_row(btn_cap(fb), vert ? (cw - rw) / 2 : cw - rw - 12, vert ? ch - d - 10 : (ch - d) / 2, d, gap, R.sw);
+        cfs_row_set(R.sw);
+    }
     for (int i = 0; i < nq; i++) {
         cJSON *q = cJSON_GetArrayItem(quick, i);
         bool alone = i == nq - 1 && i % 2 == 0;   /* une touche seule sur sa ligne prend toute la largeur */
@@ -122,6 +144,10 @@ static void ready_create(lv_obj_t *body)
 
 static void ready_refresh(unsigned ch)
 {
+    if (ch & CH_CFS) {
+        if (R.cfs != P.cfs.present) { ui_reload_page(); return; }
+        cfs_row_set(R.sw);
+    }
     if (ch & CH_STATE)
         for (int i = 0; i < R.nrows; i++) heater_row_refresh(&R.rows[i]);
     if ((ch & CH_HISTORY) && R.graph) lv_obj_invalidate(R.graph);
@@ -139,6 +165,7 @@ static struct {
     stepper_t st_z, st_speed, st_flow, st_fan;
     lv_obj_t *k_pause, *k_adjust;
     int info_w;
+    lv_obj_t *sw[4];
 } V;
 
 static void act_pause(void *ud) { (void)ud; if (!strcmp(P.s.state, "paused")) pr_resume(); else pr_pause(); }
@@ -185,7 +212,7 @@ static void fan_plus(void *u) { (void)u; pr_set_fan(P.s.fan + 10); }
 static void print_sig(char *out, size_t n)
 {
     bool failed = !strcmp(P.s.state, "failed") && P.s.msg[0];
-    snprintf(out, n, "%d%d%d%d%d", P.s.active, V.tuning, failed, !strcmp(P.s.state, "paused"), P.s.has_fan);
+    snprintf(out, n, "%d%d%d%d%d%d", P.s.active, V.tuning, failed, !strcmp(P.s.state, "paused"), P.s.has_fan, P.cfs.present);
 }
 
 static void print_create(lv_obj_t *body)
@@ -199,6 +226,16 @@ static void print_create(lv_obj_t *body)
     int info_h = p ? (V.tuning ? 410 : 330) : H;
     int stage_h = p ? LV_MIN(H - info_h - 12, (int)(W * 1.15)) : H;
     V.stage = stage_create(body, 0, 0, side, stage_h);
+    /* CFS : bandeau des bobines en bas de l'aperçu, la bobine en cours entourée */
+    memset(V.sw, 0, sizeof V.sw);
+    if (P.cfs.present) {
+        int d = 22, gap = 9, pad = 8, bw = 4 * d + 3 * gap + 2 * pad, bh = d + 2 * pad;
+        lv_obj_t *strip = rect(body, 10, stage_h - bh - 10, bw, bh, TH->bg, bh / 2);
+        lv_obj_set_style_bg_opa(strip, 200, 0);
+        lv_obj_add_flag(strip, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+        cfs_row(strip, pad, pad, d, gap, V.sw);
+        cfs_row_set(V.sw);
+    }
     int ix = p ? 0 : side + 18, iy = p ? stage_h + 12 : 0, iw = W - ix;
     V.info_w = iw;
     lv_obj_t *info = box(body, ix, iy, iw, info_h);
@@ -305,6 +342,7 @@ static void print_refresh(unsigned ch)
     print_sig(sig, sizeof sig);
     if (strcmp(sig, V.sig)) { ui_reload_page(); return; }
     if (V.stage) stage_update(V.stage);
+    if (ch & CH_CFS) cfs_row_set(V.sw);
     if (!(ch & CH_STATE)) return;
     char b[64];
     if (V.pct) {
@@ -364,7 +402,9 @@ static struct {
     int temp;
     double start;
     lv_obj_t *deg, *pick, *work, *foot_txt, *more, *w_icon, *w_text, *w_bar, *w_fill, *w_cancel;
-    char sig[32];
+    char sig[48];
+    int tab;                    /* 0 : CFS, 1 : extrudeur (chargement à la main) */
+    lv_obj_t *cfs_unload, *cfs_refresh;
 } F;
 
 static void fil_back(void *ud) { (void)ud; pr_cancel_filament(); pr_filament_seen(); U.filament = false; ui_reload_page(); }
@@ -373,11 +413,128 @@ static void fil_load(void *ud) { (void)ud; pr_start_filament("load", F.temp); }
 static void fil_unload(void *ud) { (void)ud; pr_start_filament("unload", F.temp); }
 static void fil_cancel(void *ud) { (void)ud; pr_cancel_filament(); }
 static void fil_more(void *ud) { (void)ud; pr_extrude(20); }
+static void fil_tab(int i, void *ud) { (void)ud; F.tab = i; ui_reload_page(); }
+
+/* ---------- CFS */
+static int cfs_pick;
+static const char *slot_letter(int i) { static const char *L[4] = {"A", "B", "C", "D"}; return L[i & 3]; }
+static bool cfs_busy(void) { return !strcmp(P.s.state, "printing"); }
+static void slot_title(const cfs_slot_t *s, char *out, size_t n)
+{
+    if (s->kind == SLOT_EMPTY) snprintf(out, n, "%s", tr("Empty"));
+    else if (s->kind == SLOT_UNSET) snprintf(out, n, "%s", tr("Unknown spool"));
+    else snprintf(out, n, "%s", s->name[0] ? s->name : s->material);
+}
+static void do_cfs_load(void *ud) { (void)ud; pr_cfs_load(cfs_pick); ui_toast(tr("Command sent to the CFS."), "info"); }
+static void cfs_slot_tap(void *ud)
+{
+    int i = (int)(intptr_t)ud;
+    const cfs_slot_t *s = &P.cfs.slot[i];
+    if (!cfs_actions_allowed()) { ui_toast(tr("Read only: loading is turned off (cfs_actions)."), "info"); return; }
+    if (cfs_busy()) { ui_toast(tr("Not available while printing."), "info"); return; }
+    if (s->kind == SLOT_EMPTY) { ui_toast(tr("This slot is empty."), "info"); return; }
+    cfs_pick = i;
+    char t[96], body[160];
+    slot_title(s, t, sizeof t);
+    snprintf(body, sizeof body, "%s\n%s", t, tr("The CFS unloads the current filament, then feeds this one to the nozzle."));
+    ui_confirm(trf("Load slot %1?", slot_letter(i), NULL), body, tr("Load"), false, do_cfs_load, NULL);
+}
+static void do_cfs_unload(void *ud) { (void)ud; pr_cfs_unload(); ui_toast(tr("Command sent to the CFS."), "info"); }
+static void cfs_unload_tap(void *ud)
+{
+    (void)ud;
+    ui_confirm(tr("Unload the filament?"), tr("The CFS pulls the filament back out of the nozzle into its slot."), tr("Unload"), false,
+               do_cfs_unload, NULL);
+}
+static void cfs_refresh_tap(void *ud) { (void)ud; pr_cfs_refresh(); ui_toast(tr("Reading the spools…"), "info"); }
+
+static void cfs_create(lv_obj_t *area, int W, int H)
+{
+    bool p = U.portrait;
+    int footh = 58, gap = 12;
+    int cols = p ? 2 : 4, rows = p ? 2 : 1;
+    int cw = (W - (cols - 1) * gap) / cols;
+    int ch = (H - footh - gap - (rows - 1) * gap) / rows;
+    if (ch > 300) ch = 300;
+    bool can = cfs_actions_allowed() && !cfs_busy();
+    for (int i = 0; i < 4; i++) {
+        const cfs_slot_t *s = &P.cfs.slot[i];
+        int x = (i % cols) * (cw + gap), y = (i / cols) * (ch + gap);
+        lv_obj_t *b = btn(area, x, y, cw, ch, (btn_opt_t){ .cb = cfs_slot_tap, .ud = (void *)(intptr_t)i });
+        if (!can || s->kind == SLOT_EMPTY) lv_obj_set_style_opa(b, s->kind == SLOT_EMPTY ? 150 : LV_OPA_COVER, 0);
+        lv_obj_t *c = btn_cap(b);
+        int inner = ch - TH->relief;
+        bool act = P.cfs.active == i;
+        if (act) {          /* cadre de la bobine en cours */
+            lv_obj_t *fr = box(c, 0, 0, cw, inner);
+            lv_obj_set_style_border_width(fr, 3, 0);
+            lv_obj_set_style_border_color(fr, C(TH->accentInk), 0);
+            lv_obj_set_style_radius(fr, TH->radius, 0);
+        }
+        int lhb = lh(F_BOLD, 22);
+        txt_in(c, slot_letter(i), 22, act ? TH->accentInk : TH->muted, true, 12, 8, 30, lhb, LV_TEXT_ALIGN_LEFT);
+        if (act) txt_in(c, tr("In use"), 15, TH->accentInk, false, 40, 8, cw - 52, lhb, LV_TEXT_ALIGN_RIGHT);
+        int d = LV_MIN(cw - 40, inner - 8 - lhb - 3 * lh(F_TXT, 16) - 30);
+        if (d > 76) d = 76;
+        if (d < 28) d = 28;
+        /* pastille et textes centrés sous la lettre */
+        int nl = 1 + (s->kind != SLOT_EMPTY) + (s->kind == SLOT_DEFINED && s->remain > 0);
+        int body_h = d + 10 + lh(F_BOLD, 19) + 2 + (nl - 1) * lh(F_TXT, 15);
+        int top = 8 + lhb + 4;
+        int sy = top + LV_MAX(0, (inner - top - 8 - body_h) / 2);
+        lv_obj_t *sw = swatch(c, (cw - d) / 2, sy, d);
+        swatch_set(sw, s, false);
+        int ty = sy + d + 10;
+        char t[96], sub[96], rem[48];
+        slot_title(s, t, sizeof t);
+        sub[0] = rem[0] = 0;
+        if (s->kind == SLOT_DEFINED) {
+            if (s->material[0] && s->brand[0] && strcasecmp(s->material, t)) snprintf(sub, sizeof sub, "%s · %s", s->brand, s->material);
+            else if (s->brand[0]) snprintf(sub, sizeof sub, "%s", s->brand);
+            else if (s->material[0] && strcasecmp(s->material, t)) snprintf(sub, sizeof sub, "%s", s->material);
+        } else if (s->kind == SLOT_UNSET) snprintf(sub, sizeof sub, "%s", tr("No RFID tag"));
+        if (s->kind != SLOT_EMPTY && s->remain > 0) {
+            char m[16];
+            snprintf(m, sizeof m, "%d", s->remain);
+            snprintf(rem, sizeof rem, "%s", trf("about %1 m left", m, NULL));
+        }
+        lv_obj_t *l = txt_in(c, t, 19, s->kind == SLOT_EMPTY ? TH->muted : TH->text, true, 8, ty, cw - 16, lh(F_BOLD, 19),
+                             LV_TEXT_ALIGN_CENTER);
+        (void)l;
+        ty += lh(F_BOLD, 19) + 2;
+        if (sub[0]) { txt_in(c, sub, 15, TH->muted, false, 8, ty, cw - 16, lh(F_TXT, 15), LV_TEXT_ALIGN_CENTER); ty += lh(F_TXT, 15); }
+        if (rem[0] && ty + lh(F_TXT, 15) <= inner - 4)
+            txt_in(c, rem, 15, TH->muted, false, 8, ty, cw - 16, lh(F_TXT, 15), LV_TEXT_ALIGN_CENTER);
+    }
+    /* pied : explication et touches */
+    int fy = rows * ch + (rows - 1) * gap + gap;
+    int bw = 0;
+    F.cfs_unload = F.cfs_refresh = NULL;
+    int nb = (P.cfs_refresh_macro ? 1 : 0) + (cfs_actions_allowed() && P.cfs_unload_macro ? 1 : 0);
+    int kw = p ? (W - 12) / 2 : 190;
+    if (cfs_actions_allowed() && P.cfs_unload_macro) {
+        bw += kw + 12;
+        F.cfs_unload = btn(area, W - bw + 12, fy, kw, 56, (btn_opt_t){ .label = tr("Unload"), .icon = "tray-arrow-up",
+                                                                      .cb = cfs_unload_tap });
+        btn_set_enabled(F.cfs_unload, !cfs_busy());
+    }
+    if (P.cfs_refresh_macro) {
+        bw += kw + 12;
+        F.cfs_refresh = btn(area, W - bw + 12, fy, kw, 56, (btn_opt_t){ .label = tr("Read spools"), .icon = "refresh",
+                                                                       .cb = cfs_refresh_tap });
+        btn_set_enabled(F.cfs_refresh, !P.s.active);
+    }
+    const char *msg = !cfs_actions_allowed() ? tr("Read only: loading is turned off (cfs_actions).")
+                      : cfs_busy() ? tr("Not available while printing.")
+                                   : tr("Tap a slot to load it.");
+    if (p && nb == 2) txt_wrap(area, msg, 17, TH->muted, 0, fy + 56 + 10, W, 2);
+    else txt_wrap(area, msg, 17, TH->muted, 0, fy + 4, W - bw - (bw ? 0 : 0), 2);
+}
 
 static void fil_sig(char *out, size_t n)
 {
     bool working = !strcmp(P.fil.stage, "heat") || !strcmp(P.fil.stage, "move");
-    snprintf(out, n, "%d%s%s%d", working, P.fil.stage, P.fil.action, P.macros_heat);
+    snprintf(out, n, "%d%s%s%d%d%d", working, P.fil.stage, P.fil.action, P.macros_heat, P.cfs.present, F.tab);
 }
 
 static void filament_create(lv_obj_t *body)
@@ -386,18 +543,31 @@ static void filament_create(lv_obj_t *body)
     int W = U.bw, H = U.bh;
     int ex = heater_index("extruder");
     /* consigne à l'ouverture : celle de l'impression en pause */
-    if (!F.sig[0]) F.start = ex >= 0 ? P.s.temps[ex].target : 0;
+    if (!F.sig[0]) {
+        F.start = ex >= 0 ? P.s.temps[ex].target : 0;
+        F.tab = 0;                      /* avec un CFS, on ouvre sur ses bobines */
+    }
+    if (!P.cfs.present) F.tab = 1;
     fil_sig(F.sig, sizeof F.sig);
     bool working = !strcmp(P.fil.stage, "heat") || !strcmp(P.fil.stage, "move");
     lv_obj_t *back = btn(body, 0, 1, 130, 50, (btn_opt_t){ .label = tr("Back"), .icon = "chevron-left", .cb = fil_back });
     btn_set_enabled(back, strcmp(P.fil.stage, "move") != 0);
-    txt_in(body, tr("Filament"), 24, TH->text, true, 144, 0, W - 144 - 110, 52, LV_TEXT_ALIGN_LEFT);
+    if (P.cfs.present && !working) {
+        const char *tabs[2] = { "CFS", tr("Extruder") };
+        int tw = LV_MIN(W - 144 - 110 - 12, 380);
+        choice(body, 144, 1, tw, 50, 18, tabs, 2, F.tab, fil_tab, NULL);
+    } else txt_in(body, tr("Filament"), 24, TH->text, true, 144, 0, W - 144 - 110, 52, LV_TEXT_ALIGN_LEFT);
     F.deg = num(body, "", 38, TH->text);
     lv_obj_set_width(F.deg, 110);
     lv_obj_set_style_text_align(F.deg, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_pos(F.deg, W - 110, (52 - lh(F_NUM, 38)) / 2);
     F.pick = F.work = NULL;
-    if (!working) {
+    F.cfs_unload = F.cfs_refresh = NULL;
+    if (!working && F.tab == 0) {
+        lv_obj_t *a = box(body, 0, 64, W, H - 64);
+        lv_obj_add_flag(a, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+        cfs_create(a, W, H - 64);
+    } else if (!working) {
         F.pick = box(body, 0, 64, W, H - 64);
         lv_obj_add_flag(F.pick, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
         int y = 0;
@@ -473,10 +643,15 @@ static void filament_create(lv_obj_t *body)
 
 static void filament_refresh(unsigned ch)
 {
-    (void)ch;
     char sig[32];
     fil_sig(sig, sizeof sig);
     if (strcmp(sig, F.sig)) { ui_reload_page(); return; }
+    if ((ch & CH_CFS) && F.tab == 0 && P.cfs.present) { ui_reload_page(); return; }
+    if (F.tab == 0 && (ch & CH_STATE)) {
+        bool busy = cfs_busy();
+        if (F.cfs_unload) btn_set_enabled(F.cfs_unload, !busy);
+        if (F.cfs_refresh) btn_set_enabled(F.cfs_refresh, !P.s.active);
+    }
     int ex = heater_index("extruder");
     const temp_t *t = ex >= 0 ? &P.s.temps[ex] : NULL;
     char b[48];

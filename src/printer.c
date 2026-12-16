@@ -3,6 +3,7 @@
  * Copyright (C) 2026 Luigi Laplace - GPL-3.0-or-later */
 #define _GNU_SOURCE
 #include "printer.h"
+#include "cfs.h"
 #include "config.h"
 #include "http.h"
 #include "i18n.h"
@@ -460,6 +461,28 @@ static void move_macros(void)
     }
 }
 
+/* BOX_QUIT_MATERIAL et BOX_INFO_REFRESH sont des commandes du module « box », pas des macros :
+ * on les cherche dans la liste de toutes les commandes (printer.gcode.help) */
+static void gcode_help_cb(cJSON *r, const char *err, void *ctx)
+{
+    (void)ctx;
+    if (err || !cJSON_IsObject(r)) return;
+    bool u = jobj(r, "BOX_QUIT_MATERIAL") || macro_named("BOX_QUIT_MATERIAL");
+    bool f = jobj(r, "BOX_INFO_REFRESH") || macro_named("BOX_INFO_REFRESH");
+    if (u != P.cfs_unload_macro || f != P.cfs_refresh_macro) {
+        P.cfs_unload_macro = u;
+        P.cfs_refresh_macro = f;
+        changed(CH_CFS);
+    }
+}
+
+static void cfs_macros(void)
+{
+    P.cfs_unload_macro = macro_named("BOX_QUIT_MATERIAL") != NULL;
+    P.cfs_refresh_macro = macro_named("BOX_INFO_REFRESH") != NULL;
+    if (has_obj("box")) mr_call("printer.gcode.help", NULL, gcode_help_cb, NULL);
+}
+
 static void apply_presets(void)
 {
     preset_t tmp[MAX_PRESETS];
@@ -486,6 +509,7 @@ static void apply_presets(void)
     P.npresets = n;
     materials();
     move_macros();
+    cfs_macros();
     P.macros_heat = fil_heats("load") && fil_heats("unload");
     changed(CH_PRESETS);
 }
@@ -642,7 +666,7 @@ static void got_objects(cJSON *res, const char *err, void *ctx)
     X.objs = cJSON_Duplicate(jobj(res, "objects"), 1);
     static const char *want[] = {"webhooks", "print_stats", "virtual_sdcard", "display_status", "gcode_move",
                                  "toolhead", "heaters", "fan", "pause_resume", "idle_timeout", "exclude_object",
-                                 "output_pin fan0"};
+                                 "output_pin fan0", "box"};
     cJSON *sub = cJSON_CreateObject();
     for (int i = 0; i < COUNT(want); i++) if (has_obj(want[i])) cJSON_AddNullToObject(sub, want[i]);
     cJSON *it;
@@ -959,6 +983,10 @@ static void compute(void)
     }
     s->busy = !strcmp(jstr(raw("idle_timeout"), "state", ""), "Printing") && !active;
     changed(CH_STATE);
+
+    cfs_t c;
+    cfs_parse(ready ? raw("box") : NULL, &c);
+    if (memcmp(&c, &P.cfs, sizeof c)) { P.cfs = c; changed(CH_CFS); }
 
     /* filament : la buse a-t-elle atteint sa température ? */
     filament_t *f = &P.fil;
@@ -1309,4 +1337,30 @@ void pr_cancel_filament(void)
 void pr_filament_seen(void)
 {
     if (!strcmp(P.fil.stage, "done")) set_fil("idle", NULL, 0);
+}
+
+/* ------------------------------------------------------------ CFS */
+bool cfs_actions_allowed(void) { return config_bool("cfs_actions", false); }
+
+void pr_cfs_refresh(void)
+{
+    /* le CFS fait avancer un peu chaque bobine pour la lire : jamais pendant une impression */
+    if (!P.cfs.present || P.s.active || !P.cfs_refresh_macro) return;
+    char g[80];
+    snprintf(g, sizeof g, "BOX_INFO_REFRESH ADDR=%d NUM=15", P.cfs.box);
+    pr_gcode(g);
+}
+
+void pr_cfs_load(int slot)
+{
+    if (!P.cfs.present || slot < 0 || slot > 3 || !cfs_actions_allowed() || !strcmp(P.s.state, "printing")) return;
+    char g[16];
+    snprintf(g, sizeof g, "T%d", (P.cfs.box - 1) * 4 + slot);     /* T0 : boîtier 1, emplacement A */
+    pr_gcode(g);
+}
+
+void pr_cfs_unload(void)
+{
+    if (!P.cfs.present || !cfs_actions_allowed() || !P.cfs_unload_macro || !strcmp(P.s.state, "printing")) return;
+    pr_gcode("BOX_QUIT_MATERIAL");
 }

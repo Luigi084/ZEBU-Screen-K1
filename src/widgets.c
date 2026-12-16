@@ -586,3 +586,42 @@ lv_obj_t *scroller(lv_obj_t *parent, int x, int y, int w, int h)
     lv_obj_remove_flag(o, LV_OBJ_FLAG_EVENT_BUBBLE);
     return o;
 }
+
+lv_obj_t *btn_cap(lv_obj_t *o)
+{
+    btn_t *b = B(o);
+    return b ? b->cap : NULL;
+}
+
+/* ------------------------------------------------------------ pastille de bobine du CFS */
+lv_obj_t *swatch(lv_obj_t *parent, int x, int y, int d)
+{
+    lv_obj_t *o = box(parent, x, y, d, d);
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_outline_pad(o, d >= 30 ? 4 : 2, 0);
+    lv_obj_t *q = label(o, "?", font(F_BOLD, d >= 30 ? d / 2 : 12), TH->muted);
+    lv_obj_center(q);
+    return o;
+}
+
+void swatch_set(lv_obj_t *o, const cfs_slot_t *s, bool active)
+{
+    if (!o) return;
+    int d = lv_obj_get_style_width(o, 0);
+    lv_obj_t *q = lv_obj_get_child(o, 0);
+    bool empty = s->kind == SLOT_EMPTY;
+    lv_obj_set_style_bg_opa(o, empty ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    rgb_t fill = s->has_color ? s->color : TH->raised;
+    lv_obj_set_style_bg_color(o, C(fill), 0);
+    /* liseré : un noir sur fond noir, ou un blanc sur fond clair, resterait invisible */
+    lv_obj_set_style_border_width(o, empty ? 2 : 1, 0);
+    lv_obj_set_style_border_color(o, C(empty ? TH->muted : mix(fill, TH->text, 0.35)), 0);
+    lv_obj_set_style_border_opa(o, empty ? 150 : LV_OPA_COVER, 0);
+    lv_obj_set_style_outline_width(o, active ? (d >= 30 ? 3 : 2) : 0, 0);
+    lv_obj_set_style_outline_color(o, C(TH->accentInk), 0);
+    if (q) {
+        if (!empty && !s->has_color) lv_obj_remove_flag(q, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(q, LV_OBJ_FLAG_HIDDEN);
+    }
+}

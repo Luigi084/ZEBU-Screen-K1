@@ -72,8 +72,12 @@ case "$1" in
     version)
         cat "$DIR/VERSION"
         ;;
+    retirer-guppy|remove-guppy)
+        shift
+        sh "$DIR/scripts/zebu-guppy" "$@"
+        ;;
     *)
-        echo "zebu-screen essai | garder | retour | relancer | tourner | journal | version"
-        echo "             (try | keep | revert | restart | rotate | log)"
+        echo "zebu-screen essai | garder | retour | relancer | tourner | journal | version | retirer-guppy"
+        echo "             (try | keep | revert | restart | rotate | log | remove-guppy)"
         ;;
 esac
