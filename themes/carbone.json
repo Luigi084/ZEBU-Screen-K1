@@ -1,0 +1,13 @@
+{
+  "name": "Dark red",
+  "order": 7,
+  "bg": "#101012",
+  "text": "#f5f3f2",
+  "accent": "#e0252d",
+  "hot": "#ff9a3d",
+  "warn": "#f5c242",
+  "err": "#ff6a5e",
+  "radius": 4,
+  "relief": 5,
+  "background": "carbon"
+}

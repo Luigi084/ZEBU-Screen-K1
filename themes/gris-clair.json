@@ -1,0 +1,16 @@
+{
+  "name": "Light grey",
+  "order": 0,
+  "bg": "#e4e6e8",
+  "surface": "#f4f5f6",
+  "raised": "#d0d4d8",
+  "text": "#17191b",
+  "accent": "#5d656c",
+  "onAccent": "#ffffff",
+  "hot": "#b34404",
+  "ok": "#2f7a18",
+  "warn": "#7d5600",
+  "err": "#b3231d",
+  "radius": 8,
+  "relief": 4
+}

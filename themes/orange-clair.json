@@ -1,0 +1,16 @@
+{
+  "name": "Light orange",
+  "order": 2,
+  "bg": "#eee8e1",
+  "surface": "#fbf8f4",
+  "raised": "#ffffff",
+  "text": "#24190f",
+  "accent": "#f7821b",
+  "hot": "#b9281c",
+  "ok": "#2f7a18",
+  "warn": "#7d5600",
+  "err": "#b3231d",
+  "radius": 8,
+  "relief": 5,
+  "background": "carbon"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Dark orange",
+  "order": 1,
+  "bg": "#14110f",
+  "text": "#f7f3ef",
+  "accent": "#f7821b",
+  "hot": "#ff6257",
+  "ok": "#6fcf7c",
+  "warn": "#f5cf42",
+  "err": "#ff6a5e",
+  "radius": 8,
+  "relief": 5,
+  "background": "carbon"
+}

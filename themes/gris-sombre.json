@@ -1,0 +1,15 @@
+{
+  "name": "Dark grey",
+  "order": 0,
+  "bg": "#131416",
+  "text": "#eef0f1",
+  "raised": "#3b3f43",
+  "accent": "#8f979e",
+  "onAccent": "#0e1012",
+  "hot": "#ff8b3d",
+  "ok": "#6fcf7c",
+  "warn": "#f2c14c",
+  "err": "#f2574d",
+  "radius": 8,
+  "relief": 4
+}

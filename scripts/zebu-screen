@@ -1,0 +1,71 @@
+#!/bin/sh
+# ZEBU Screen K1 : commandes de tous les jours.
+DIR=/usr/data/zebu-screen
+STATE=/usr/data/zebu-screen-state
+BACKUP=$STATE/ecran-precedent
+CONF=/usr/data/printer_data/config/zebu-screen/config.json
+LOG=/usr/data/printer_data/logs/zebu-screen.log
+INIT=/etc/init.d/S99zebu-screen
+
+previous_back() {
+    # remet l'écran qui était là avant ZEBU Screen
+    [ -f "$BACKUP/S99guppyscreen" ] && mv -f "$BACKUP/S99guppyscreen" /etc/init.d/S99guppyscreen
+    [ -f /usr/bin/display-server.zebu ] && mv -f /usr/bin/display-server.zebu /usr/bin/display-server
+    [ -f /usr/bin/Monitor.zebu ] && mv -f /usr/bin/Monitor.zebu /usr/bin/Monitor
+    if [ -x /etc/init.d/S99guppyscreen ]; then
+        /etc/init.d/S99guppyscreen start > /dev/null 2>&1
+    elif [ -x /usr/bin/Monitor ]; then
+        (cd / && nohup /usr/bin/Monitor > /dev/null 2>&1 &)
+    elif [ -x /usr/bin/display-server ]; then
+        (cd / && nohup /usr/bin/display-server > /dev/null 2>&1 &)
+    fi
+}
+
+case "$1" in
+    essai|try)
+        $INIT run
+        echo "ZEBU Screen est à l'écran. Un redémarrage ramène l'écran précédent tant que vous ne l'adoptez pas : zebu-screen garder"
+        ;;
+    garder|keep)
+        mkdir -p "$BACKUP"
+        # l'écran précédent ne démarre plus de lui-même (rien n'est effacé : « zebu-screen retour » le remet)
+        [ -f /etc/init.d/S99guppyscreen ] && mv -f /etc/init.d/S99guppyscreen "$BACKUP/S99guppyscreen"
+        [ -f /usr/bin/display-server ] && mv -f /usr/bin/display-server /usr/bin/display-server.zebu
+        [ -f /usr/bin/Monitor ] && mv -f /usr/bin/Monitor /usr/bin/Monitor.zebu
+        touch "$STATE/adopte"
+        sync
+        $INIT run
+        echo "ZEBU Screen démarrera désormais avec la machine."
+        ;;
+    retour|revert)
+        $INIT stop
+        rm -f "$STATE/adopte"
+        previous_back
+        sync
+        echo "L'écran précédent est remis."
+        ;;
+    relancer|restart)
+        $INIT run
+        ;;
+    tourner|rotate)
+        # passe de 270° à 90° (ou l'inverse) : image à l'envers après l'installation
+        r=$(sed -n 's/.*"rotation" *: *\([0-9]*\).*/\1/p' "$CONF" | head -n 1)
+        case "$r" in 270) n=90 ;; 90) n=270 ;; 0) n=180 ;; 180) n=0 ;; *) n=90 ;; esac
+        if grep -q '"rotation"' "$CONF" 2> /dev/null; then
+            sed -i "s/\"rotation\" *: *[0-9]*/\"rotation\": $n/" "$CONF"
+        fi
+        sync
+        echo "Rotation : $n°"
+        $INIT run
+        ;;
+    journal|log)
+        tail -n 60 "$LOG"
+        ;;
+    version)
+        cat "$DIR/VERSION"
+        ;;
+    *)
+        echo "zebu-screen essai | garder | retour | relancer | tourner | journal | version"
+        echo "             (try | keep | revert | restart | rotate | log)"
+        ;;
+esac

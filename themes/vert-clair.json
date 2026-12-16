@@ -1,0 +1,16 @@
+{
+  "name": "Light green",
+  "order": 6,
+  "bg": "#e3e9df",
+  "surface": "#f6f9f4",
+  "raised": "#ffffff",
+  "text": "#16210f",
+  "accent": "#6cc435",
+  "hot": "#b34404",
+  "ok": "#2f7a18",
+  "warn": "#7d5600",
+  "err": "#b3231d",
+  "radius": 6,
+  "relief": 5,
+  "background": "carbon"
+}

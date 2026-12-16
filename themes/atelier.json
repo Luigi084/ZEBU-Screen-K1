@@ -1,0 +1,9 @@
+{
+  "name": "Dark blue",
+  "order": 3,
+  "bg": "#171c20",
+  "text": "#f0f2ef",
+  "accent": "#4fb3e8",
+  "radius": 10,
+  "relief": 4
+}

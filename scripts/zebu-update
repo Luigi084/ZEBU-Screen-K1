@@ -1,0 +1,71 @@
+#!/bin/sh
+# ZEBU Screen K1 : mise à jour depuis la dernière version publiée sur GitHub.
+#   zebu-update check     cherche une version plus récente
+#   zebu-update install   la télécharge, la contrôle et la met en place
+# Le résultat est écrit dans /tmp/zebu-update.out (lu par l'écran).
+REPO=Luigi084/ZEBU-Screen-K1
+BASE=https://github.com/$REPO/releases/latest/download
+DIR=/usr/data/zebu-screen
+STATE=/usr/data/zebu-screen-state
+OUT=/tmp/zebu-update.out
+WORK=/usr/data/zebu-screen.tmp
+
+answer() { printf 'state=%s\nversion=%s\nmsg=%s\n' "$1" "$2" "$3" > "$OUT"; exit 0; }
+
+# téléchargement : d'abord un outil qui vérifie le certificat, sinon le wget de la K1 (comme Guppy Screen),
+# le contenu étant ensuite contrôlé par son empreinte SHA-256
+fetch() {
+    for c in /opt/bin/curl curl; do
+        if command -v "$c" > /dev/null 2>&1 && "$c" -fsSL --connect-timeout 15 --max-time 300 -o "$2" "$1" 2> /dev/null; then
+            return 0
+        fi
+    done
+    if command -v wget > /dev/null 2>&1; then
+        wget -q -T 30 -O "$2" "$1" 2> /dev/null && return 0
+        wget -q -T 30 --no-check-certificate -O "$2" "$1" 2> /dev/null && return 0
+    fi
+    return 1
+}
+
+# 1 si la version $1 est plus récente que $2
+newer() {
+    awk -v a="$1" -v b="$2" 'BEGIN {
+        n = split(a, x, "."); m = split(b, y, ".");
+        for (i = 1; i <= 3; i++) { if (x[i] + 0 > y[i] + 0) { print 1; exit } if (x[i] + 0 < y[i] + 0) { print 0; exit } }
+        print 0 }'
+}
+
+current=$(cat "$DIR/VERSION" 2> /dev/null)
+command -v curl > /dev/null 2>&1 || command -v wget > /dev/null 2>&1 || answer error "" "No download tool (curl or wget) on this machine."
+fetch "$BASE/VERSION" /tmp/zebu-latest || answer error "" "GitHub unreachable."
+latest=$(tr -d ' \r\n' < /tmp/zebu-latest)
+case "$latest" in [0-9]*.[0-9]*.[0-9]*) ;; *) answer error "" "GitHub unreachable." ;; esac
+
+if [ "$(newer "$latest" "$current")" != 1 ]; then answer current "$current" ""; fi
+if [ "$latest" = "$(cat "$STATE/maj-refusee" 2> /dev/null)" ]; then
+    answer blocked "$latest" "This version did not start here: the previous one was restored."
+fi
+[ "$1" = install ] || answer available "$latest" ""
+
+rm -rf "$WORK"
+mkdir -p "$WORK" "$STATE"
+fetch "$BASE/zebu-screen-k1.tar.gz" "$WORK/z.tar.gz" || answer available "$latest" "Download failed."
+fetch "$BASE/zebu-screen-k1.tar.gz.sha256" "$WORK/z.sha256" || answer available "$latest" "Download failed."
+want=$(cut -d ' ' -f 1 < "$WORK/z.sha256")
+got=$(sha256sum "$WORK/z.tar.gz" | cut -d ' ' -f 1)
+[ -n "$want" ] && [ "$want" = "$got" ] || { rm -rf "$WORK"; answer available "$latest" "The downloaded archive is damaged."; }
+tar -xzf "$WORK/z.tar.gz" -C "$WORK" || { rm -rf "$WORK"; answer available "$latest" "The downloaded archive is damaged."; }
+[ -x "$WORK/zebu-screen/zebu-screen" ] || { rm -rf "$WORK"; answer available "$latest" "The downloaded archive is damaged."; }
+
+# mise en place : l'ancienne version est gardée à côté jusqu'à ce que la nouvelle ait tenu 30 secondes.
+# On change de dossier d'un coup (le programme en marche n'est jamais réécrit).
+rm -rf "$DIR.precedente" "$DIR.nouvelle"
+mv "$WORK/zebu-screen" "$DIR.nouvelle" || { rm -rf "$WORK"; answer available "$latest" "Download failed."; }
+mv "$DIR" "$DIR.precedente" && mv "$DIR.nouvelle" "$DIR" || { [ -d "$DIR" ] || mv "$DIR.precedente" "$DIR"; answer error "$latest" "Download failed."; }
+[ -f "$DIR/scripts/S99zebu-screen" ] && cp -f "$DIR/scripts/S99zebu-screen" /etc/init.d/S99zebu-screen && chmod 755 /etc/init.d/S99zebu-screen
+[ -f "$DIR/scripts/zebu-screen" ] && cp -f "$DIR/scripts/zebu-screen" /usr/bin/zebu-screen && chmod 755 /usr/bin/zebu-screen
+chmod 755 "$DIR/zebu-screen" "$DIR/scripts/"*
+echo "$current" > "$STATE/maj-en-cours"
+rm -rf "$WORK"
+sync
+answer restart "$latest" ""

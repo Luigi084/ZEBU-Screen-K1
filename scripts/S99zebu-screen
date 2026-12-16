@@ -1,0 +1,52 @@
+#!/bin/sh
+# ZEBU Screen K1 : démarrage de l'écran tactile.
+# Au démarrage de la machine, il ne prend l'écran que s'il a été adopté (« zebu-screen garder ») ;
+# sinon l'écran précédent (Guppy Screen ou celui de Creality) reste en place.
+DIR=/usr/data/zebu-screen
+STATE=/usr/data/zebu-screen-state
+PIDF=/var/run/zebu-screen-run.pid
+
+other_screens_off() {
+    [ -x /etc/init.d/S99guppyscreen ] && /etc/init.d/S99guppyscreen stop > /dev/null 2>&1
+    killall -q guppyscreen grumpyscreen 2> /dev/null
+    killall -q Monitor display-server 2> /dev/null
+    return 0
+}
+
+run() {
+    [ -x "$DIR/zebu-screen" ] || { echo "ZEBU Screen absent de $DIR"; return 1; }
+    stop_screen
+    other_screens_off
+    sync && echo 3 > /proc/sys/vm/drop_caches 2> /dev/null
+    # détaché de la session SSH : l'écran reste quand on se déconnecte
+    if command -v setsid > /dev/null 2>&1; then
+        setsid sh "$DIR/scripts/run.sh" < /dev/null > /dev/null 2>&1 &
+    else
+        nohup sh "$DIR/scripts/run.sh" < /dev/null > /dev/null 2>&1 &
+    fi
+}
+
+stop_screen() {
+    [ -f "$PIDF" ] && kill "$(cat "$PIDF")" 2> /dev/null
+    rm -f "$PIDF"
+    killall -q zebu-screen 2> /dev/null
+    return 0
+}
+
+case "$1" in
+    start)
+        [ -f "$STATE/adopte" ] || exit 0
+        run
+        ;;
+    run) run ;;
+    stop) stop_screen ;;
+    restart|reload)
+        stop_screen
+        run
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|run}"
+        exit 1
+        ;;
+esac
+exit 0

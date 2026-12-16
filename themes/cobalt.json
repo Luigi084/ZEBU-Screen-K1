@@ -1,0 +1,13 @@
+{
+  "name": "Cobalt",
+  "bg": "#0f2145",
+  "text": "#f3f6ff",
+  "accent": "#ffb938",
+  "hot": "#ff8f66",
+  "ok": "#6fdc9c",
+  "warn": "#ffd166",
+  "err": "#ff7b7b",
+  "radius": 16,
+  "relief": 4,
+  "order": 9
+}

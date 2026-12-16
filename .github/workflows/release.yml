@@ -1,0 +1,54 @@
+# Compile ZEBU Screen K1 pour la K1 (MIPS) et publie l'archive que les imprimantes téléchargent.
+#   git tag v1.0.1 && git push origin v1.0.1   (VERSION doit contenir 1.0.1)
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  k1:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Chaîne de compilation de la K1 (glibc 2.29, MIPS32r2, NaN 2008)
+        run: |
+          curl -fsSL -o /tmp/mips.tgz https://github.com/ballaswag/k1-discovery/releases/download/1.0.0/mips-gcc720-glibc229.tar.gz
+          mkdir -p /opt/k1 && tar -xzf /tmp/mips.tgz -C /opt/k1
+          echo "/opt/k1/mips-gcc720-glibc229/bin" >> "$GITHUB_PATH"
+
+      - name: Version
+        run: |
+          v=$(cat VERSION)
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "L'étiquette ${GITHUB_REF_NAME} ne correspond pas à VERSION ($v)"; exit 1
+          fi
+
+      - name: Compilation
+        run: |
+          make deps
+          make k1 -j"$(nproc)"
+          make dist
+          cp VERSION build/VERSION
+          file build/zebu-screen
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zebu-screen-k1
+          path: |
+            build/zebu-screen-k1.tar.gz
+            build/zebu-screen-k1.tar.gz.sha256
+            build/VERSION
+
+      - name: Publication
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" --title "ZEBU Screen K1 $(cat VERSION)" --generate-notes \
+            build/zebu-screen-k1.tar.gz build/zebu-screen-k1.tar.gz.sha256 build/VERSION
