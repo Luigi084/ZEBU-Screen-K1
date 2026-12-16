@@ -52,7 +52,7 @@ build/zebu-screen: $(K1_OBJ)
 	$(CROSS)strip $@
 	@ls -l $@
 
-build/k1/%.o: %.c src/lv_conf.h
+build/k1/%.o: %.c src/lv_conf.h VERSION
 	@mkdir -p $(dir $@)
 	@$(CROSS)gcc $(K1_CFLAGS) -c $< -o $@
 
@@ -61,7 +61,7 @@ sim: build/zebu-screen-sim
 build/zebu-screen-sim: $(SIM_OBJ)
 	gcc -o $@ $^ $(SIM_LDFLAGS)
 
-build/sim/%.o: %.c src/lv_conf.h
+build/sim/%.o: %.c src/lv_conf.h VERSION
 	@mkdir -p $(dir $@)
 	@gcc $(SIM_CFLAGS) -c $< -o $@
 

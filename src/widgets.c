@@ -348,7 +348,11 @@ struct choice_s {
 static void choice_pick(void *ud)
 {
     choice_key_t *k = ud;
-    if (k->c->cb) k->c->cb(k->idx, k->c->ud);
+    choice_s *c = k->c;
+    /* la touche choisie s'allume tout de suite, sans attendre que la page soit refaite */
+    c->cur = k->idx;
+    for (int i = 0; i < c->n; i++) btn_set_on(c->btns[i], i == c->cur);
+    if (c->cb) c->cb(k->idx, c->ud);
 }
 
 static void choice_del(lv_event_t *e) { free(lv_event_get_user_data(e)); }
