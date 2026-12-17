@@ -165,6 +165,7 @@ static void save_ppm(const char *path)
 
 /* tests sur PC : touches simulées (--tap x,y,x,y…), une toutes les 0,8 s */
 static int taps[32], ntaps, tap_i;
+static const char *feed_demo;
 static double taps_from = -1;
 static void tap_read(lv_indev_t *indev, lv_indev_data_t *data)
 {
@@ -200,6 +201,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--keypad") && v) { keypad = atoi(v); i++; }
         else if (!strcmp(a, "--wifi-net") && v) { wnet = atoi(v); i++; }
         else if (!strcmp(a, "--filament")) filament = true;
+        else if (!strcmp(a, "--feed") && v) { feed_demo = v; filament = true; i++; }   /* captures : extrudeur en mouvement */
         else if (!strcmp(a, "--tap") && v) {
             for (char *t = strtok(strdup(v), ","); t && ntaps < 32; t = strtok(NULL, ",")) taps[ntaps++] = atoi(t);
             ntaps &= ~1;
@@ -303,6 +305,11 @@ int main(int argc, char **argv)
         ui_tick();
         if (shot && !set && now_mono() - start > wait * 0.5) {
             set = true;                         /* captures : page demandée */
+            if (feed_demo) {
+                scopy(P.fil.stage, "move", sizeof P.fil.stage);
+                scopy(P.fil.action, feed_demo, sizeof P.fil.action);
+                P.fil.hot = true;
+            }
             if (filament) { U.filament = true; ui_reload_page(); }
             if (page) ui_go(page);
             if (sub) { scopy(U.settings, sub, sizeof U.settings); ui_reload_page(); }

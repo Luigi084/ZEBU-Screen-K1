@@ -42,6 +42,7 @@ Edit the file from Fluidd or Mainsail (configuration tab, `zebu-screen` folder),
 | `touch` | Touch in the wrong direction: `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Touch device, `/dev/input/event0` by default |
 | `wpa_supplicant` | wpa_supplicant socket folder, `/var/run/wpa_supplicant` by default |
+| `themes_url` | Theme catalogue address (Settings → Theme → More themes) |
 | `light` | `false` hides the light key |
 | `light_macros` | Light macros recognised, the first one present is used: `TOGGLE_LED`, `LED_TOGGLE`, `TOGGLE_LIGHT`, `LIGHT_TOGGLE`, `TOGGLE_CASELIGHT`, `TOGGLE_LED2` |
 | `light_pin` | Without a macro: the `output_pin` the screen drives, `LED` by default (the K1's) |

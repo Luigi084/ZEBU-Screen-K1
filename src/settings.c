@@ -2,6 +2,7 @@
  * Même organisation que PageReglages.qml et ses sous-pages.
  * Copyright (C) 2026 Luigi Laplace - GPL-3.0-or-later */
 #include "settings.h"
+#include "catalog.h"
 #include "config.h"
 #include "ui.h"
 #include "updater.h"
@@ -38,6 +39,9 @@ static struct {
     int kpage;
     lv_obj_t *pw_label, *pw_box, *kb, *join;
     int kb_w;
+    /* catalogue */
+    lv_obj_t *cat_list;
+    int cat_serial, cat_keep_y;
 } G;
 
 static void open_sub(void *ud);
@@ -71,47 +75,154 @@ static void pick_theme(lv_event_t *e)
     ui_rebuild();
 }
 
-/* chaque carte est dessinée avec les couleurs de son thème */
-static void theme_page(lv_obj_t *a, int W, int H)
+/* un thème montré avec ses propres couleurs : touches, chiffres, barre ; mark : icône en haut à droite */
+static lv_obj_t *theme_card(lv_obj_t *g, int x, int y, int w, int h, const theme_t *t, const char *title, const char *author,
+                            const char *mark, bool cur, lv_event_cb_t cb, void *ud)
 {
-    lv_obj_t *g = scroller(a, 0, 0, W + 10, H);
-    int cols = U.portrait ? 1 : LV_MAX(2, (W + 10) / 420);
-    int per = LV_MAX(1, (int)((H + 85) / 170));
-    int cw = (W + 10) / cols, ch = H / per;
-    int cur_row = 0;
-    for (int i = 0; i < theme_count; i++) {
-        const theme_t *t = &themes[i];
-        bool cur = t == TH;
-        if (cur) cur_row = i / cols;
-        int w = cw - 10, h = ch - 10;
-        lv_obj_t *c = rect(g, (i % cols) * cw, (i / cols) * ch, w, h, t->bg, 10);
-        lv_obj_set_style_border_width(c, cur ? 4 : 1, 0);
-        lv_obj_set_style_border_color(c, C(cur ? t->accent : TH->line), 0);
-        lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_remove_flag(c, LV_OBJ_FLAG_EVENT_BUBBLE);
-        lv_obj_add_flag(c, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
-        lv_obj_add_event_cb(c, pick_theme, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    lv_obj_t *c = rect(g, x, y, w, h, t->bg, 10);
+    lv_obj_set_style_border_width(c, cur ? 4 : 1, 0);
+    lv_obj_set_style_border_color(c, C(cur ? t->accent : TH->line), 0);
+    lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_add_flag(c, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+    lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, ud);
+    {
         int kh = (h - 44) / 3, rr = t->radius < 8 ? t->radius : 8, rl = t->relief < 3 ? t->relief : 3;
         for (int k = 0; k < 3; k++) {                       /* petites touches de navigation */
             int ky = (h - (3 * kh + 12)) / 2 + k * (kh + 6);
             rect(c, 14, ky, 38, kh, k == 0 ? t->accentEdge : t->edge, rr);
             rect(c, 14, ky, 38, kh - rl, k == 0 ? t->accent : t->raised, rr);
         }
-        txt_in(c, tr(t->name), 21, t->text, true, 68, 14, w - 68 - 50, lh(F_BOLD, 21), LV_TEXT_ALIGN_LEFT);
+        txt_in(c, title, 21, t->text, true, 68, 14, w - 68 - (mark && mark[0] ? 54 : 14), lh(F_BOLD, 21), LV_TEXT_ALIGN_LEFT);
         lv_obj_t *n1 = num(c, "215°", 34, t->hot);
         lv_obj_set_pos(n1, 68, 42);
         lv_obj_t *n2 = num(c, "64 %", 34, t->accentInk);
         lv_obj_set_pos(n2, 140, 42);
+        if (author && author[0] && w > 330)
+            txt_in(c, author, 15, t->muted, false, 230, 52, w - 230 - 18, lh(F_TXT, 15), LV_TEXT_ALIGN_RIGHT);
         int br = t->radius < 12 ? t->radius : 12;
         rect(c, 68, h - 14 - 34, w - 68 - 18, 34, t->accentEdge, br);
         rect(c, 68, h - 14 - 34, w - 68 - 18, 34 - t->relief, t->accent, br);
-        if (cur) {
-            lv_obj_t *ok = ico(c, "check", 28, t->accentInk);
-            lv_obj_set_pos(ok, w - 16 - 28, 16);
+        if (mark && mark[0]) {
+            lv_obj_t *ok = ico(c, mark, 28, t->accentInk);
+            lv_obj_set_pos(ok, w - 16 - 28, 14);
         }
+    }
+    return c;
+}
+
+/* même grille que la liste des fichiers : une colonne en portrait, environ 170 points de haut */
+static void card_grid(int W, int H, int *cols, int *cw, int *ch)
+{
+    *cols = U.portrait ? 1 : LV_MAX(2, (W + 10) / 420);
+    int per = LV_MAX(1, (int)((H + 85) / 170));
+    *cw = (W + 10) / *cols;
+    *ch = LV_MAX(150, H / per);
+}
+
+static void theme_page(lv_obj_t *a, int W, int H)
+{
+    lv_obj_t *g = scroller(a, 0, 0, W + 10, H);
+    int cols, cw, ch, cur_row = 0;
+    card_grid(W, H, &cols, &cw, &ch);
+    for (int i = 0; i < theme_count; i++) {
+        const theme_t *t = &themes[i];
+        bool cur = t == TH;
+        if (cur) cur_row = i / cols;
+        theme_card(g, (i % cols) * cw, (i / cols) * ch, cw - 10, ch - 10, t, tr(t->name), NULL, cur ? "check" : "", cur,
+                   pick_theme, (void *)(intptr_t)i);
     }
     lv_obj_update_layout(g);
     lv_obj_scroll_to_y(g, cur_row * ch, LV_ANIM_OFF);
+}
+
+/* ------------------------------------------------------------ plus de thèmes : le catalogue en ligne */
+static cat_item_t CI[CAT_MAX * 2];
+static int CN;
+static char cat_pick[48];
+
+static void cat_use(const char *id)
+{
+    config_set("theme", cJSON_CreateString(id));
+    scopy(U.settings, "catalog", sizeof U.settings);
+    G.cat_keep_y = G.cat_list ? lv_obj_get_scroll_y(G.cat_list) : 0;
+    ui_rebuild();
+}
+
+static void cat_tap(lv_event_t *e)
+{
+    const cat_item_t *it = &CI[(int)(intptr_t)lv_event_get_user_data(e)];
+    if (it->state == CAT_HAVE) { cat_use(it->row->id); return; }
+    char err[120];
+    if (!cat_get(it->row->id, err, sizeof err)) { ui_toast(trf("Theme not downloaded: %1", err, NULL), "error"); return; }
+    cat_use(it->row->id);
+}
+
+static void do_cat_remove(void *ud)
+{
+    (void)ud;
+    if (!strcmp(TH->id, cat_pick)) config_set("theme", cJSON_CreateString("gris-sombre"));
+    cat_remove(cat_pick);
+    scopy(U.settings, "catalog", sizeof U.settings);
+    G.cat_keep_y = G.cat_list ? lv_obj_get_scroll_y(G.cat_list) : 0;
+    ui_rebuild();
+}
+
+static void cat_del_tap(void *ud)
+{
+    const cat_item_t *it = &CI[(int)(intptr_t)ud];
+    scopy(cat_pick, it->row->id, sizeof cat_pick);
+    ui_confirm(trf("Remove %1?", tr(it->row->look.name), NULL), tr("You can download it again later."), tr("Remove"), false,
+               do_cat_remove, NULL);
+}
+
+static void cat_again(void *ud) { (void)ud; cat_load(); }
+
+static void catalog_page(lv_obj_t *a, int W, int H)
+{
+    if (!cat_serial()) cat_load();          /* jamais lu depuis le démarrage */
+    G.cat_serial = cat_serial();
+    G.cat_list = NULL;
+    const char *msg = cat_message();
+    int y = 0;
+    if (msg[0]) {
+        lv_obj_t *t = txt_wrap(a, msg, 19, TH->text, 0, 0, W, 3);
+        lv_obj_update_layout(t);
+        y = lv_obj_get_height(t) + 12;
+        if (!cat_loading()) {
+            btn(a, 0, y, LV_MIN(W, 300), 58, (btn_opt_t){ .label = tr("Search again"), .icon = "refresh", .cb = cat_again });
+            y += 58;
+        }
+        y += 14;
+    }
+    CN = cat_items(CI, COUNT(CI));
+    if (!CN) return;
+    lv_obj_t *g = scroller(a, 0, y, W + 10, H - y);
+    G.cat_list = g;
+    int cols, cw, ch;
+    card_grid(W, H - y, &cols, &cw, &ch);
+    for (int i = 0; i < CN; i++) {
+        const cat_item_t *it = &CI[i];
+        bool mine = it->state != CAT_NEW, cur = mine && !strcmp(TH->id, it->row->id);
+        int x = (i % cols) * cw, yy = (i / cols) * ch, w = cw - 10 - (mine ? 66 : 0);
+        const char *mark = it->state == CAT_NEW ? "cloud-download-outline" : it->state == CAT_UPDATE ? "refresh" : cur ? "check" : "";
+        theme_card(g, x, yy, w, ch - 10, &it->row->look, tr(it->row->look.name), it->row->author, mark, cur, cat_tap,
+                   (void *)(intptr_t)i);
+        if (mine)
+            btn(g, x + w + 8, yy, 58, ch - 10, (btn_opt_t){ .icon = "delete-outline", .cb = cat_del_tap, .ud = (void *)(intptr_t)i });
+    }
+    lv_obj_update_layout(g);
+    lv_obj_scroll_to_y(g, G.cat_keep_y, LV_ANIM_OFF);
+    G.cat_keep_y = 0;
+}
+
+static void open_catalog(void *ud)
+{
+    (void)ud;
+    scopy(U.settings, "catalog", sizeof U.settings);
+    G.cat_keep_y = 0;
+    cat_load();
+    ui_reload_page();
 }
 
 /* ------------------------------------------------------------ écran */
@@ -517,7 +628,13 @@ static void open_sub(void *ud)
     ui_reload_page();
 }
 
-static void back(void *ud) { (void)ud; U.settings[0] = 0; ui_reload_page(); }
+static void back(void *ud)
+{
+    (void)ud;
+    if (!strcmp(U.settings, "catalog")) scopy(U.settings, "theme", sizeof U.settings);
+    else U.settings[0] = 0;
+    ui_reload_page();
+}
 
 static void settings_create(lv_obj_t *body)
 {
@@ -540,12 +657,18 @@ static void settings_create(lv_obj_t *body)
     }
     const char *title = "";
     for (int i = 0; i < COUNT(ENTRIES); i++) if (!strcmp(ENTRIES[i].id, U.settings)) title = tr(ENTRIES[i].title);
+    if (!strcmp(U.settings, "catalog")) title = tr("More themes");
     btn(body, 0, 0, 130, 50, (btn_opt_t){ .label = tr("Back"), .icon = "chevron-left", .cb = back });
-    txt_in(body, title, 24, TH->text, true, 144, 0, W - 144, 50, LV_TEXT_ALIGN_LEFT);
+    bool more = !strcmp(U.settings, "theme");
+    int mw = LV_MIN(220, W - 144 - 150);
+    txt_in(body, title, 24, TH->text, true, 144, 0, W - 144 - (more ? mw + 10 : 0), 50, LV_TEXT_ALIGN_LEFT);
+    if (more)
+        btn(body, W - mw, 0, mw, 50, (btn_opt_t){ .label = tr("More themes"), .icon = "cloud-download-outline", .cb = open_catalog });
     G.area = box(body, 0, 62, W, H - 62);
     lv_obj_add_flag(G.area, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     int aw = W, ah = H - 62;
     if (!strcmp(U.settings, "theme")) theme_page(G.area, aw, ah);
+    else if (!strcmp(U.settings, "catalog")) catalog_page(G.area, aw, ah);
     else if (!strcmp(U.settings, "display")) display_page(G.area, aw, ah);
     else if (!strcmp(U.settings, "language")) language_page(G.area, aw, ah);
     else if (!strcmp(U.settings, "updates")) updates_page(G.area, aw, ah);
@@ -559,6 +682,7 @@ static void settings_create(lv_obj_t *body)
 static void settings_refresh(unsigned ch)
 {
     (void)ch;
+    if (!strcmp(U.settings, "catalog") && G.cat_serial != cat_serial()) { ui_reload_page(); return; }
     if (G.upd_text && strcmp(G.upd_shown, upd_text())) {
         if (upd_available() != G.upd_avail_shown) { ui_reload_page(); return; }
         scopy(G.upd_shown, upd_text(), sizeof G.upd_shown);
@@ -572,6 +696,7 @@ void settings_tick(void)
 {
     wifi_tick();
     upd_tick();
+    cat_tick();
 }
 
 const page_t PAGE_SETTINGS = { settings_create, settings_refresh };

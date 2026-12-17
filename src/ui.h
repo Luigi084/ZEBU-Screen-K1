@@ -121,6 +121,9 @@ stage_t *stage_create(lv_obj_t *parent, int x, int y, int w, int h);
 void stage_update(stage_t *s);          /* progression, couche, état */
 void stage_thumb(stage_t *s);           /* nouvel aperçu */
 void stage_delete(stage_t *s);
+/* extrudeur en coupe : chargement (load) ou déchargement ; heat : 0 froid, 1 chaud */
+lv_obj_t *feed_create(lv_obj_t *parent, int x, int y, int w, int h);
+void feed_set(lv_obj_t *feed, bool load, bool running, double heat);
 /* image BGRA mise à l'échelle (moyenne des pixels, alpha prémultiplié) */
 uint8_t *scale_bgra(const uint8_t *src, int sw, int sh, int dw, int dh);
 

@@ -16,6 +16,8 @@ Un thème est **un seul fichier JSON**. Quatre lignes suffisent, tout le reste e
 2. Le vérifier sur un PC, depuis le dossier de [ZEBU Screen](https://github.com/Luigi084/ZEBU-Screen) : `python3 -m zscreen.theme mon-theme.json` (mêmes règles sur les deux écrans). Un thème refusé est écarté et signalé dans `zebu-screen journal`.
 3. Relancer avec `zebu-screen relancer`, puis le choisir dans Réglages.
 
+D'autres thèmes se téléchargent depuis l'écran : Réglages → Thème → Plus de thèmes. Ils sont rangés dans `zebu-screen/themes-depot` ; les vôtres, dans `themes`, passent avant. Pour partager le vôtre avec tout le monde : [ZEBU-Screen-themes](https://github.com/Luigi084/ZEBU-Screen-themes).
+
 ## Obligatoire
 
 | Clé | Rôle |

@@ -21,7 +21,7 @@ typedef struct {
     char background_image[512];
 } theme_t;
 
-#define MAX_THEMES 32
+#define MAX_THEMES 64
 extern theme_t themes[MAX_THEMES];
 extern int theme_count;
 extern const theme_t *TH;   /* thème courant */
@@ -31,6 +31,9 @@ void themes_load(const char *here, const char *user_dir);
 bool theme_select(const char *id);
 /* lit un fichier ; renvoie false et remplit err si le thème est refusé */
 bool theme_read(const char *path, theme_t *t, char *err, int errlen);
+/* même chose depuis un JSON déjà lu ; path (peut être NULL) sert à trouver l'image de fond */
+typedef struct cJSON cJSON;
+bool theme_parse(const cJSON *raw, const char *id, const char *path, theme_t *t, char *err, int errlen);
 
 rgb_t mix(rgb_t a, rgb_t b, double k);
 double contrast(rgb_t a, rgb_t b);

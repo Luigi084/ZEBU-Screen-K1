@@ -46,8 +46,11 @@ static struct {
     char toast[512], toast_kind[8]; bool has_toast;
     prompt_t building; bool building_on;
     double fil_restore_temp; int fil_restore_fan; bool fil_restore;
+    double fil_since;
     unsigned thumb_req;
 } X;
+
+static bool fil_flows(double want);
 
 static void compute(void);
 static void load_presets(void);
@@ -1117,6 +1120,7 @@ static void compute(void)
 
     /* filament : la buse a-t-elle atteint sa température ? */
     filament_t *f = &P.fil;
+    if (!strcmp(f->stage, "move") && !f->hot && fil_flows(f->target)) { f->hot = true; changed(CH_FILAMENT); }
     if (!strcmp(f->stage, "heat") || !strcmp(f->stage, "move")) {
         if (!strcmp(state, "printing") || !strcmp(state, "error") || !strcmp(state, "offline") ||
             !strcmp(state, "starting")) {
@@ -1379,6 +1383,42 @@ void pr_list_dir(const char *path)
 }
 
 /* ---- charger et décharger : on chauffe, on attend la température, puis on bouge le filament */
+/* buse assez chaude pour que le filament bouge vraiment : avant, la macro ne fait que chauffer */
+static bool fil_flows(double want)
+{
+    cJSON *o = raw("extruder");
+    double t = jnum(o, "temperature", 0), target = jnum(o, "target", 0);
+    if (!jbool(o, "can_extrude", false)) return false;
+    if (want > 0 || target > 0) return t >= (want > 0 ? want : target) - 4;
+    return now_mono() - X.fil_since > 2;
+}
+
+/* température écrite en clair dans une macro : M104/M109 S…, SET_HEATER_TEMPERATURE HEATER=extruder TARGET=… */
+static double macro_temp(const char *text)
+{
+    double best = 0;
+    for (const char *l = text; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
+        while (*l == ' ' || *l == '\t') l++;
+        const char *e = strchr(l, '\n'), *semi = strchr(l, ';');
+        size_t ll = e ? (size_t)(e - l) : strlen(l);
+        if (semi && semi < l + ll) ll = (size_t)(semi - l);
+        char line[256];
+        if (ll >= sizeof line) ll = sizeof line - 1;
+        memcpy(line, l, ll);
+        line[ll] = 0;
+        const char *v = NULL;
+        if ((!strncasecmp(line, "M104", 4) || !strncasecmp(line, "M109", 4)) && (line[4] == ' ' || line[4] == '\t')) {
+            for (char *p = line + 4; *p; p++)
+                if ((*p == 'S' || *p == 's') && (p[-1] == ' ' || p[-1] == '\t') && isdigit((unsigned char)p[1])) { v = p + 1; break; }
+        } else if (!strncasecmp(line, "SET_HEATER_TEMPERATURE", 22) && strcasestr(line, "HEATER=extruder ")) {
+            char *p = strcasestr(line, "TARGET=");
+            if (p && isdigit((unsigned char)p[7])) v = p + 7;
+        }
+        if (v) best = fmax(best, atof(v));
+    }
+    return best;
+}
+
 static void set_fil(const char *stage, const char *act, double target)
 {
     if (strcmp(P.fil.stage, stage) || strcmp(P.fil.action, act ? act : P.fil.action) || P.fil.target != target) {
@@ -1428,7 +1468,11 @@ void fil_run(const char *act, double target)
 {
     static char action_buf[8];
     scopy(action_buf, act, sizeof action_buf);
+    bool heats = fil_heats(action_buf);
+    if (heats) target = macro_temp(macro_text(fil_macro(action_buf)));   /* celle de la macro, si elle est écrite */
+    X.fil_since = now_mono();
     set_fil("move", action_buf, target);
+    P.fil.hot = !heats;
     char script[2048];
     fil_script(action_buf, script, sizeof script);
     if (X.fil_restore && fil_macro(action_buf)[0]) {

@@ -83,11 +83,21 @@ bool theme_read(const char *path, theme_t *t, char *err, int errlen)
         cJSON_Delete(raw);
         return false;
     }
-    memset(t, 0, sizeof *t);
+    char id[48];
     const char *base = strrchr(path, '/');
-    scopy(t->id, base ? base + 1 : path, sizeof t->id);
-    char *dot = strrchr(t->id, '.');
+    scopy(id, base ? base + 1 : path, sizeof id);
+    char *dot = strrchr(id, '.');
     if (dot) *dot = 0;
+    bool ok = theme_parse(raw, id, path, t, err, errlen);
+    cJSON_Delete(raw);
+    return ok;
+}
+
+bool theme_parse(const cJSON *raw, const char *id, const char *path, theme_t *t, char *err, int errlen)
+{
+    err[0] = 0;
+    memset(t, 0, sizeof *t);
+    scopy(t->id, id, sizeof t->id);
     scopy(t->name, jstr(raw, "name", ""), sizeof t->name);
     bool ok = t->name[0] != 0;
     if (!ok) snprintf(err, errlen, "« name » manquant");
@@ -95,7 +105,6 @@ bool theme_read(const char *path, theme_t *t, char *err, int errlen)
          parse_color(raw, "accent", &t->accent, err, errlen);
     if (!ok) {
         if (!err[0]) snprintf(err, errlen, "« bg », « text » et « accent » sont obligatoires");
-        cJSON_Delete(raw);
         return false;
     }
     /* valeurs déduites, puis remplacées par celles du fichier */
@@ -121,7 +130,7 @@ bool theme_read(const char *path, theme_t *t, char *err, int errlen)
     t->order = (int)jnum(raw, "order", 100);
     t->carbon = strcmp(jstr(raw, "background", "plain"), "carbon") == 0;
     const char *img = jstr(raw, "background_image", "");
-    if (img[0]) {
+    if (img[0] && path) {
         if (img[0] == '/') scopy(t->background_image, img, sizeof t->background_image);
         else {
             char dir[512];
@@ -132,7 +141,6 @@ bool theme_read(const char *path, theme_t *t, char *err, int errlen)
         }
         if (!file_exists(t->background_image)) t->background_image[0] = 0;
     }
-    cJSON_Delete(raw);
 
     t->edge = mix(t->raised, 0x000000, 0.42);
     t->accentEdge = mix(t->accent, 0x000000, 0.45);
@@ -194,7 +202,9 @@ void themes_load(const char *here, const char *user_dir)
     theme_count = 0;
     snprintf(p, sizeof p, "%s/themes", here);
     load_dir(p);
-    snprintf(p, sizeof p, "%s/themes", user_dir);
+    snprintf(p, sizeof p, "%s/themes-depot", user_dir);     /* téléchargés depuis le catalogue */
+    load_dir(p);
+    snprintf(p, sizeof p, "%s/themes", user_dir);           /* les vôtres, en dernier : ils l'emportent */
     load_dir(p);
     if (!theme_count) {             /* aucun fichier : un thème de secours pour pouvoir afficher */
         theme_t *t = &themes[0];

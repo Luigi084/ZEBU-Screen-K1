@@ -28,6 +28,7 @@ static const char *DEFAULTS =
 "{\"label\":\"Motors off\",\"icon\":\"engine-off\",\"gcode\":\"M84\"}],"
 "\"filament\":{\"load_macro\":\"\",\"unload_macro\":\"\",\"load_mm\":60,\"purge_mm\":30,\"unload_mm\":80,"
 "\"speed\":5,\"purge_speed\":3,\"temps\":{\"PLA\":210,\"PETG\":230,\"ABS\":245,\"ASA\":250,\"TPU\":225}},"
+"\"themes_url\":\"https://raw.githubusercontent.com/Luigi084/ZEBU-Screen-themes/main\","
 "\"light\":true,"
 "\"light_macros\":[\"TOGGLE_LED\",\"LED_TOGGLE\",\"TOGGLE_LIGHT\",\"LIGHT_TOGGLE\",\"TOGGLE_CASELIGHT\",\"TOGGLE_LED2\"],"
 "\"light_pin\":\"LED\","

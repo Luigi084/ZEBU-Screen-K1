@@ -42,6 +42,7 @@ Le fichier se modifie depuis Fluidd ou Mainsail (onglet de configuration, dossie
 | `touch` | Tactile mal orienté : `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Périphérique tactile, `/dev/input/event0` par défaut |
 | `wpa_supplicant` | Dossier des sockets de wpa_supplicant, `/var/run/wpa_supplicant` par défaut |
+| `themes_url` | Adresse du catalogue de thèmes (Réglages → Thème → Plus de thèmes) |
 | `light` | `false` pour masquer le bouton de la lumière |
 | `light_macros` | Macros de lumière reconnues, la première présente sert : `TOGGLE_LED`, `LED_TOGGLE`, `TOGGLE_LIGHT`, `LIGHT_TOGGLE`, `TOGGLE_CASELIGHT`, `TOGGLE_LED2` |
 | `light_pin` | Sans macro : l'`output_pin` piloté par l'écran, `LED` par défaut (celui des K1) |

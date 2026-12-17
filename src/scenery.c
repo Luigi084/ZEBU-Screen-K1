@@ -456,3 +456,241 @@ void sky_run(lv_obj_t *obj, bool on, float level)
         k->timer = NULL;
     }
 }
+
+/* ------------------------------------------------------------ extrudeur en coupe (chargement, déchargement)
+ * Les poulies poussent le filament, qui fond et coule ; au déchargement, tout repart vers le haut.
+ * Dessiné dans un cadre de 240 x 340, agrandi à la taille de l'élément. Même dessin que la classe Feed
+ * de zscreen/scenery.py. */
+#define FW 240.0
+#define FH 340.0
+#define FCX 120.0
+#define GEAR_Y 92.0
+#define PITCH 33.0
+#define TEETH 16
+#define BLOCK 214.0
+#define TIP 286.0
+#define FLOOR 331.0
+#define SPEED 46.0
+
+typedef struct {
+    lv_obj_t *obj;
+    lv_timer_t *timer;
+    bool load, running;
+    double heat, t, last;
+    rgb_t filament, hot, metal, plate, inner, ink;
+    /* le cadre sur l'écran, pendant le dessin */
+    lv_layer_t *layer;
+    double k, ox, oy;
+} feed_t;
+
+static int32_t FX(feed_t *f, double x) { return (int32_t)lround(f->ox + x * f->k); }
+static int32_t FY(feed_t *f, double y) { return (int32_t)lround(f->oy + y * f->k); }
+
+static void f_rect(feed_t *f, double x, double y, double w, double h, rgb_t c, double r, lv_opa_t opa)
+{
+    if (w <= 0 || h <= 0) return;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(c);
+    d.bg_opa = opa;
+    d.radius = (int32_t)lround(r * f->k);
+    lv_area_t a = { FX(f, x), FY(f, y), FX(f, x + w) - 1, FY(f, y + h) - 1 };
+    if (a.x2 < a.x1) a.x2 = a.x1;
+    if (a.y2 < a.y1) a.y2 = a.y1;
+    lv_draw_rect(f->layer, &d, &a);
+}
+
+static void f_disc(feed_t *f, double x, double y, double rx, double ry, rgb_t c, rgb_t border, double bw)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(c);
+    d.radius = LV_RADIUS_CIRCLE;
+    if (bw > 0) {
+        d.border_color = C(border);
+        d.border_width = LV_MAX(1, (int32_t)lround(bw * f->k));
+    }
+    lv_area_t a = { FX(f, x - rx), FY(f, y - ry), FX(f, x + rx), FY(f, y + ry) };
+    lv_draw_rect(f->layer, &d, &a);
+}
+
+static void f_line(feed_t *f, double x1, double y1, double x2, double y2, rgb_t c, double w, bool round, lv_opa_t opa)
+{
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = C(c);
+    d.opa = opa;
+    d.width = LV_MAX(1, (int32_t)lround(w * f->k));
+    d.round_start = d.round_end = round;
+    d.p1.x = (lv_value_precise_t)(f->ox + x1 * f->k);
+    d.p1.y = (lv_value_precise_t)(f->oy + y1 * f->k);
+    d.p2.x = (lv_value_precise_t)(f->ox + x2 * f->k);
+    d.p2.y = (lv_value_precise_t)(f->oy + y2 * f->k);
+    /* presque horizontal ou vertical : LVGL le dessine de travers (trait qui déborde), on le redresse */
+    if (fabs((double)(d.p2.y - d.p1.y)) < 0.5) d.p2.y = d.p1.y;
+    if (fabs((double)(d.p2.x - d.p1.x)) < 0.5) d.p2.x = d.p1.x;
+    lv_draw_line(f->layer, &d);
+}
+
+static double feed_tip(feed_t *f)
+{
+    double run = SPEED * f->t;
+    if (f->load) return fmin(TIP, GEAR_Y + 6 + run);
+    return TIP - 14 - fmod(run, TIP + 60);
+}
+
+static void feed_gear(feed_t *f, double x, double a)
+{
+    double y = GEAR_Y;
+    /* dents : traits épais du rayon 27 au rayon 35, sur un disque ; liseré couleur du corps */
+    for (int pass = 0; pass < 2; pass++) {
+        rgb_t c = pass ? f->ink : f->plate;
+        double grow = pass ? 0 : 1.6;
+        for (int i = 0; i < TEETH; i++) {
+            double t = a + i * 2 * M_PI / TEETH;
+            f_line(f, x + 26 * cos(t), y + 26 * sin(t), x + (35 + grow * 0.5) * cos(t), y + (35 + grow * 0.5) * sin(t), c,
+                   6.2 + grow * 2, false, LV_OPA_COVER);
+        }
+        f_disc(f, x, y, 29.5 + grow, 29.5 + grow, c, c, 0);
+    }
+    for (int i = 0; i < 4; i++) {           /* trous : la rotation se voit d'un coup d'œil */
+        double t = a + i * M_PI / 2;
+        f_disc(f, x + 17.5 * cos(t), y + 17.5 * sin(t), 5, 5, f->plate, f->plate, 0);
+    }
+    f_disc(f, x, y, 6, 6, f->plate, f->plate, 0);
+}
+
+static void feed_strand(feed_t *f)
+{
+    double cx = FCX, tip = feed_tip(f), melt = BLOCK + 8;
+    int way = f->load ? 1 : -1;
+    rgb_t soft = mix(f->filament, f->hot, 0.75);
+    double fade = way < 0 ? fmin(1.0, fmod(SPEED * f->t, TIP + 60) / 18) : 1.0;
+    lv_opa_t opa = (lv_opa_t)lround(255 * (f->running ? fade : 1.0));
+    if (tip > 0) f_rect(f, cx - 6.5, 0, 13, fmin(tip, melt), f->filament, 0, opa);
+    if (tip > melt) {
+        f_rect(f, cx - 6.5, melt - 0.5, 13, fmin(tip, BLOCK + 50) - melt + 0.5, soft, 0, opa);
+        if (tip > BLOCK + 50) f_rect(f, cx - 3, BLOCK + 49, 6, tip - BLOCK - 49, soft, 0, opa);
+    }
+    /* stries : on voit le filament avancer */
+    int lum = (int)(0.299 * ((f->filament >> 16) & 255) + 0.587 * ((f->filament >> 8) & 255) + 0.114 * (f->filament & 255));
+    rgb_t shine = mix(f->filament, lum < 150 ? 0xffffff : 0x000000, 0.35);
+    double y = fmod(way * SPEED * f->t, 17.0);
+    if (y > 0) y -= 17;
+    for (; y < fmin(tip, melt) - 5; y += 17)
+        if (y > 0) f_line(f, cx - 5.2, y + 4, cx + 5.2, y, shine, 2.2, false, opa);
+}
+
+static void feed_melt(feed_t *f)
+{
+    /* le fil qui coule sous la buse, puis s'enroule en petit tas */
+    double cx = FCX, t = f->t - (TIP - GEAR_Y - 6) / SPEED;
+    double end = fmin(FLOOR, TIP + 60 * t);
+    rgb_t hot = mix(f->filament, f->hot, 0.75);
+    if (end >= FLOOR) {
+        double grown = fmin(1.0, (t - 0.75) / 7);
+        if (grown < 0) grown = 0;
+        int rows = 1 + (int)(grown * 3);
+        for (int i = 0; i < rows; i++) {
+            double rx = (13 + 25 * grown) * (1 - i / (rows + 1.2));
+            f_disc(f, cx + 2.5 * sin(i * 2.4), FLOOR - 1 - i * 6.5, rx, 5.5, f->filament, mix(f->filament, 0, 0.3), 1.2);
+        }
+        end -= 5 + (rows - 1) * 6.5;
+    }
+    double px = cx, py = TIP - 1;
+    for (double y = TIP; y < end;) {
+        y = fmin(end, y + 3);
+        double far = (y - TIP) / (FLOOR - TIP);
+        double x = cx + 7 * far * far * sin(4.2 * t - 3.0 * far);
+        f_line(f, px, py, x, y, hot, 5.5, true, LV_OPA_COVER);
+        px = x;
+        py = y;
+    }
+}
+
+static void feed_draw(lv_event_t *e)
+{
+    feed_t *f = lv_event_get_user_data(e);
+    lv_area_t c;
+    lv_obj_get_coords(f->obj, &c);
+    double w = lv_area_get_width(&c), h = lv_area_get_height(&c);
+    f->k = fmin(w / FW, h / FH);
+    if (f->k <= 0) return;
+    f->layer = lv_event_get_layer(e);
+    f->ox = c.x1 + (w - FW * f->k) / 2;
+    f->oy = c.y1 + (h - FH * f->k) / 2;
+    double cx = FCX;
+    rgb_t warm = mix(f->metal, f->hot, CLAMP(f->heat, 0, 1));
+    f_rect(f, 34, 34, 172, 116, f->plate, 14, LV_OPA_COVER);        /* corps */
+    f_rect(f, cx - 15, 8, 30, 34, f->metal, 5, LV_OPA_COVER);       /* entrée */
+    for (int i = 0; i < 4; i++) f_rect(f, cx - 40, 156 + i * 13, 80, 8, f->metal, 3, LV_OPA_COVER);   /* radiateur */
+    f_rect(f, cx - 13, 150, 26, BLOCK - 148, f->metal, 0, LV_OPA_COVER);
+    f_rect(f, cx - 46, BLOCK, 92, 44, warm, 7, LV_OPA_COVER);       /* bloc chauffant */
+    /* buse : un collier, puis un cône dessiné ligne à ligne (sans joint visible) */
+    rgb_t brass = 0xc99a3f;
+    f_rect(f, cx - 20, BLOCK + 44, 40, 10, brass, 0, LV_OPA_COVER);
+    double y0 = BLOCK + 54, y1 = TIP, step = 1 / f->k;
+    for (double y = y0; y < y1; y += step) {
+        double k = (y + step / 2 - y0) / (y1 - y0), half = 20 - 13 * k;
+        f_rect(f, cx - half, y, 2 * half, step, brass, 0, LV_OPA_COVER);
+    }
+    f_rect(f, cx - 9, 0, 18, BLOCK + 50, f->inner, 0, LV_OPA_COVER);              /* passage, vu en coupe */
+    f_rect(f, cx - 4, BLOCK + 48, 8, TIP - BLOCK - 48, f->inner, 0, LV_OPA_COVER);
+    feed_strand(f);
+    double turn = SPEED * f->t / PITCH * (f->load ? 1 : -1);
+    feed_gear(f, cx - PITCH - 7, turn);
+    feed_gear(f, cx + PITCH + 7, -turn + M_PI / TEETH);
+    if (f->load && feed_tip(f) >= TIP) feed_melt(f);
+}
+
+static void feed_timer(lv_timer_t *t)
+{
+    feed_t *f = lv_timer_get_user_data(t);
+    double now = now_mono();
+    f->t += fmin(0.2, now - f->last);       /* reprend où il en était après un arrêt */
+    f->last = now;
+    lv_obj_invalidate(f->obj);
+}
+
+static void feed_del(lv_event_t *e)
+{
+    feed_t *f = lv_event_get_user_data(e);
+    if (f->timer) lv_timer_delete(f->timer);
+    free(f);
+}
+
+lv_obj_t *feed_create(lv_obj_t *parent, int x, int y, int w, int h)
+{
+    feed_t *f = calloc(1, sizeof *f);
+    f->obj = box(parent, x, y, w, h);
+    f->load = true;
+    f->heat = 1;
+    f->filament = TH->accent;
+    f->hot = TH->hot;
+    f->metal = TH->line;
+    f->plate = TH->raised;
+    f->inner = TH->bg;
+    f->ink = TH->muted;
+    lv_obj_add_event_cb(f->obj, feed_draw, LV_EVENT_DRAW_MAIN, f);
+    lv_obj_add_event_cb(f->obj, feed_del, LV_EVENT_DELETE, f);
+    lv_obj_set_user_data(f->obj, f);
+    return f->obj;
+}
+
+void feed_set(lv_obj_t *obj, bool load, bool running, double heat)
+{
+    feed_t *f = obj ? lv_obj_get_user_data(obj) : NULL;
+    if (!f) return;
+    bool redraw = false;
+    if (f->load != load) { f->load = load; f->t = 0; redraw = true; }
+    if (fabs(f->heat - heat) > 0.01) { f->heat = heat; redraw = true; }
+    if (running && !f->timer) {
+        f->last = now_mono();
+        f->timer = lv_timer_create(feed_timer, 60, f);      /* environ 16 images par seconde */
+    } else if (!running && f->timer) {
+        lv_timer_delete(f->timer);
+        f->timer = NULL;
+    }
+    if (f->running != running) { f->running = running; redraw = true; }
+    if (redraw) lv_obj_invalidate(f->obj);
+}

@@ -401,7 +401,7 @@ static struct {
     int mats[5]; char matlab[5][48]; int nmats;
     int temp;
     double start;
-    lv_obj_t *deg, *pick, *work, *foot_txt, *more, *w_icon, *w_text, *w_bar, *w_fill, *w_cancel;
+    lv_obj_t *deg, *pick, *work, *foot_txt, *more, *w_feed, *w_text, *w_bar, *w_fill, *w_cancel;
     char sig[48];
     int tab;                    /* 0 : CFS, 1 : extrudeur (chargement à la main) */
     lv_obj_t *cfs_unload, *cfs_refresh;
@@ -413,6 +413,14 @@ static void fil_load(void *ud) { (void)ud; pr_start_filament("load", F.temp); }
 static void fil_unload(void *ud) { (void)ud; pr_start_filament("unload", F.temp); }
 static void fil_cancel(void *ud) { (void)ud; pr_cancel_filament(); }
 static void fil_more(void *ud) { (void)ud; pr_extrude(20); }
+/* la buse chauffe encore : par l'écran (étape heat), ou par la macro de chargement elle-même */
+static bool fil_heating(void) { return !strcmp(P.fil.stage, "heat") || (!strcmp(P.fil.stage, "move") && !P.fil.hot); }
+static double fil_goal(void)
+{
+    if (P.fil.target > 0) return P.fil.target;
+    int ex = heater_index("extruder");
+    return ex >= 0 ? P.s.temps[ex].target : 0;
+}
 static void fil_tab(int i, void *ud) { (void)ud; F.tab = i; ui_reload_page(); }
 
 /* ---------- CFS */
@@ -534,7 +542,7 @@ static void cfs_create(lv_obj_t *area, int W, int H)
 static void fil_sig(char *out, size_t n)
 {
     bool working = !strcmp(P.fil.stage, "heat") || !strcmp(P.fil.stage, "move");
-    snprintf(out, n, "%d%s%s%d%d%d", working, P.fil.stage, P.fil.action, P.macros_heat, P.cfs.present, F.tab);
+    snprintf(out, n, "%d%s%s%d%d%d%d", working, P.fil.stage, P.fil.action, P.macros_heat, P.cfs.present, F.tab, P.fil.hot);
 }
 
 static void filament_create(lv_obj_t *body)
@@ -617,33 +625,37 @@ static void filament_create(lv_obj_t *body)
         if (loaded)
             F.more = btn(F.pick, W - 190, y, 190, 56, (btn_opt_t){ .label = tr("Purge more"), .icon = "water-percent", .cb = fil_more });
     } else {
-        int cw = W < 560 ? W : 560;
-        F.work = box(body, (W - cw) / 2, 0, cw, H);
+        /* en cours : l'extrudeur à gauche (en haut en portrait), l'étape à côté */
+        bool p = U.portrait;
+        int top = 64, AH = H - top;
+        F.work = box(body, 0, top, W, AH);
         lv_obj_add_flag(F.work, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-        bool heat = !strcmp(P.fil.stage, "heat");
-        int total = lh(F_ICON, 84) + 16 + 2 * lh(F_BOLD, 26) + (heat ? 16 + 14 + 16 + 60 : 0);
-        int y = (H - total) / 2;
-        F.w_icon = ico(F.work, heat ? "fire" : !strcmp(P.fil.action, "load") ? "tray-arrow-down" : "tray-arrow-up", 84,
-                       heat ? TH->hot : TH->accentInk);
-        lv_obj_set_pos(F.w_icon, (cw - text_width(lv_label_get_text(F.w_icon), font(F_ICON, 84))) / 2, y);
-        y += lh(F_ICON, 84) + 16;
-        F.w_text = txt_wrap(F.work, "", 26, TH->text, 0, y, cw, 0);
+        int fw = p ? W : (int)(W * 0.45), fh = p ? (int)(AH * 0.62) : AH;
+        F.w_feed = feed_create(F.work, 0, 0, fw, fh);
+        bool heating = fil_heating(), cancel = !strcmp(P.fil.stage, "heat");
+        int cx = p ? 0 : fw + 18, cw = W - cx;
+        int total = 2 * lh(F_BOLD, 26) + (heating ? 16 + 14 : 0) + (cancel ? 16 + 60 : 0);
+        int y = p ? fh + 14 : LV_MAX(0, (AH - total) / 2);
+        F.w_text = txt_wrap(F.work, "", 26, TH->text, cx, y, cw, 2);
         lv_obj_set_style_text_font(F.w_text, font(F_BOLD, 26), 0);
-        lv_obj_set_style_text_align(F.w_text, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_align(F.w_text, p ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
         y += 2 * lh(F_BOLD, 26) + 16;
         F.w_bar = F.w_fill = F.w_cancel = NULL;
-        if (heat) {
-            F.w_bar = rect(F.work, 0, y, cw, 14, TH->raised, 7);
+        if (heating) {
+            F.w_bar = rect(F.work, cx, y, cw, 14, TH->raised, 7);
             F.w_fill = rect(F.w_bar, 0, 0, 14, 14, TH->hot, 7);
             y += 14 + 16;
-            F.w_cancel = btn(F.work, (cw - 220) / 2, y, 220, 60, (btn_opt_t){ .label = tr("Cancel"), .icon = "close", .cb = fil_cancel });
+        }
+        if (cancel) {
+            int bw = LV_MIN(cw, 220);
+            F.w_cancel = btn(F.work, p ? cx + (cw - bw) / 2 : cx, y, bw, 60, (btn_opt_t){ .label = tr("Cancel"), .icon = "close", .cb = fil_cancel });
         }
     }
 }
 
 static void filament_refresh(unsigned ch)
 {
-    char sig[32];
+    char sig[48];
     fil_sig(sig, sizeof sig);
     if (strcmp(sig, F.sig)) { ui_reload_page(); return; }
     if ((ch & CH_CFS) && F.tab == 0 && P.cfs.present) { ui_reload_page(); return; }
@@ -668,12 +680,18 @@ static void filament_refresh(unsigned ch)
         if (F.more) btn_set_enabled(F.more, P.s.can_extrude);
     }
     if (F.work) {
+        bool heating = fil_heating();
+        double goal = fil_goal();
         char tg[12];
-        snprintf(tg, sizeof tg, "%ld", lround(P.fil.target));
-        set_text(F.w_text, !strcmp(P.fil.stage, "heat") ? trf("Nozzle heating to %1°", tg, NULL)
-                           : !strcmp(P.fil.action, "load") ? tr("Loading filament") : tr("Unloading filament"));
+        snprintf(tg, sizeof tg, "%ld", lround(goal));
+        set_text(F.w_text, !heating ? (!strcmp(P.fil.action, "load") ? tr("Loading filament") : tr("Unloading filament"))
+                           : goal > 0 ? trf("Nozzle heating to %1°", tg, NULL) : tr("Nozzle heating"));
+        double now_t = t ? t->t : 0;
+        feed_set(F.w_feed, strcmp(P.fil.action, "unload") != 0, !heating && !U.asleep,
+                 heating ? CLAMP((now_t - 30) / LV_MAX(1.0, (goal > 0 ? goal : 200) - 30), 0.0, 1.0) : 1.0);
+        if (F.w_bar) lv_obj_set_style_opa(F.w_bar, goal > 0 ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         if (F.w_fill && t) {
-            double k = P.fil.target > 0 ? t->t / P.fil.target : 0;
+            double k = goal > 0 ? t->t / goal : 0;
             int w = (int)(lv_obj_get_width(F.w_bar) * CLAMP(k, 0.0, 1.0));
             lv_obj_set_width(F.w_fill, w < 14 ? 14 : w);
         }

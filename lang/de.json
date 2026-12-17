@@ -250,5 +250,16 @@
  "This slot is empty.": "Dieses Fach ist leer.",
  "Not available while printing.": "Während des Drucks nicht verfügbar.",
  "Tap a slot to load it.": "Tippen Sie auf ein Fach, um es zu laden.",
- "Read only: loading is turned off (cfs_actions).": "Nur Anzeige: Laden deaktiviert (cfs_actions)."
+ "Read only: loading is turned off (cfs_actions).": "Nur Anzeige: Laden deaktiviert (cfs_actions).",
+ "Nozzle heating": "Düse heizt auf",
+ "More themes": "Mehr Designs",
+ "Remove %1?": "%1 entfernen?",
+ "Remove": "Entfernen",
+ "You can download it again later.": "Sie können es später erneut herunterladen.",
+ "Theme not downloaded: %1": "Design nicht heruntergeladen: %1",
+ "Reading the catalogue…": "Katalog wird gelesen…",
+ "No Internet connection, or GitHub does not answer.": "Keine Internetverbindung, oder GitHub antwortet nicht.",
+ "The catalogue is not published yet.": "Der Katalog ist noch nicht veröffentlicht.",
+ "The catalogue is unreadable.": "Der Katalog ist nicht lesbar.",
+ "This catalogue needs a newer ZEBU Screen: install the update.": "Dieser Katalog benötigt ein neueres ZEBU Screen: Bitte aktualisieren."
 }

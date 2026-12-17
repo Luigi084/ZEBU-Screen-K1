@@ -70,6 +70,7 @@ typedef struct {
     char stage[8];              /* idle heat move done */
     char action[8];             /* load unload */
     double target;
+    bool hot;                   /* la buse est à température : le filament bouge vraiment */
 } filament_t;
 
 typedef struct { char t[200]; bool err; } logline_t;
