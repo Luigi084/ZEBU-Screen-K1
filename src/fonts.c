@@ -63,7 +63,7 @@ static const struct { const char *name; const char *utf8; } ICONS[] = {
     {"tune-variant", "\U000f1542"}, {"printer-3d-off", "\U000f1b0e"}, {"engine-off", "\U000f0a46"},
     {"fire", "\U000f0238"}, {"grid", "\U000f02c1"}, {"flash", "\U000f0241"}, {"console", "\U000f018d"},
     {"brightness-6", "\U000f00df"}, {"thermometer-lines", "\U000f0510"}, {"swap-horizontal", "\U000f04e1"},
-    {"video", "\U000f0567"}, {"lightbulb", "\U000f0335"}, {"file-outline", "\U000f0224"},
+    {"video", "\U000f0567"}, {"lightbulb", "\U000f0335"}, {"lightbulb-on", "\U000f06e8"}, {"file-outline", "\U000f0224"},
     {"refresh", "\U000f0450"}, {"translate", "\U000f05ca"}, {"wifi", "\U000f05a9"},
     {"wifi-strength-1", "\U000f091f"}, {"wifi-strength-2", "\U000f0922"}, {"wifi-strength-3", "\U000f0925"},
     {"wifi-strength-4", "\U000f0928"}, {"lock", "\U000f033e"}, {"eye", "\U000f0208"}, {"eye-off", "\U000f0209"},

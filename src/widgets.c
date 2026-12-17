@@ -102,6 +102,8 @@ typedef struct {
     lv_obj_t *root, *shadow, *edge, *cap, *hl, *ic, *lab;
     int w, h;
     bool down, enabled;
+    bool tinted;                /* couleur d'icône imposée (ampoule) */
+    rgb_t tint;
 } btn_t;
 
 static void btn_style(btn_t *b)
@@ -128,7 +130,7 @@ static void btn_style(btn_t *b)
         if (relief > 0 && !b->down) lv_obj_remove_flag(b->hl, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(b->hl, LV_OBJ_FLAG_HIDDEN);
     }
-    if (b->ic) set_color(b->ic, ink);
+    if (b->ic) set_color(b->ic, b->tinted ? b->tint : ink);
     if (b->lab) set_color(b->lab, ink);
 }
 
@@ -624,4 +626,13 @@ void swatch_set(lv_obj_t *o, const cfs_slot_t *s, bool active)
         if (!empty && !s->has_color) lv_obj_remove_flag(q, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(q, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+void btn_set_tint(lv_obj_t *o, rgb_t c)
+{
+    btn_t *b = B(o);
+    if (!b) return;
+    b->tinted = true;
+    b->tint = c;
+    btn_style(b);
 }

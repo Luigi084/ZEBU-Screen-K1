@@ -26,6 +26,8 @@ static const page_def_t PAGES[] = {
 static struct {
     lv_display_t *disp;
     lv_obj_t *scr, *bg, *bar, *name, *dot, *state, *clock_l, *estop, *rail, *body;
+    lv_obj_t *bulb, *bulb_bar;  /* lumière : ampoule et trait d'intensité */
+    int name_w, bulb_w;
     lv_obj_t *navs[8];
     int pages[8], npages;
     const page_t *shown;            /* page affichée (peut être la page hors ligne) */
@@ -199,6 +201,30 @@ void ui_toast(const char *text, const char *kind)
 static void overlay_update(void);
 
 static void estop(void *ud) { (void)ud; pr_emergency_stop(); }
+
+/* ------------------------------------------------------------ lumière */
+static void light_tap(void *ud) { (void)ud; pr_light_toggle(); }
+
+static void light_update(void)
+{
+    if (!S.bulb) return;
+    bool vis = P.light && ui_usable();
+    if (vis) lv_obj_remove_flag(S.bulb, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(S.bulb, LV_OBJ_FLAG_HIDDEN);
+    int w = S.name_w - (vis ? S.bulb_w : 0);
+    if (S.name) lv_obj_set_width(S.name, w);
+    if (S.state) lv_obj_set_width(S.state, w - 17);
+    if (!vis) return;
+    double lv = P.s.light;
+    rgb_t tint = lv > 0 ? (TH->dark ? 0xffc93c : 0xd98200) : lv == 0 ? TH->muted : TH->text;
+    btn_set_icon(S.bulb, lv > 0 ? "lightbulb-on" : "lightbulb");
+    btn_set_tint(S.bulb, tint);
+    if (lv > 0) {
+        lv_obj_remove_flag(S.bulb_bar, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_width(S.bulb_bar, LV_MAX(3, (int)lround((56 - 20) * LV_MIN(1.0, lv))));
+        lv_obj_set_style_bg_color(S.bulb_bar, C(tint), 0);
+    } else lv_obj_add_flag(S.bulb_bar, LV_OBJ_FLAG_HIDDEN);
+}
 
 void ui_confirm(const char *title, const char *text, const char *yes, bool danger, act_cb action, void *ud)
 {
@@ -609,10 +635,17 @@ static void build(void)
     int cw = text_width("00:00", font(F_NUM, 28));
     lv_obj_set_pos(S.clock_l, bw - 10 - 108 - 14 - cw, (58 - lv_font_get_line_height(font(F_NUM, 28))) / 2);
     int nw = bw - 14 - 108 - 10 - 14 - cw - 8;
+    /* lumière, à gauche de l'heure : l'ampoule dit si c'est allumé, le trait à combien */
+    int kx = bw - 10 - 108 - 14 - cw - 14 - 56;
+    S.bulb = btn(S.bar, kx, 6, 56, 46, (btn_opt_t){ .icon = "lightbulb", .icon_size = 26, .cb = light_tap });
+    S.bulb_bar = rect(btn_cap(S.bulb), 10, 46 - t->relief - 7, 1, 3, t->text, 2);
+    S.name_w = nw;
+    S.bulb_w = 56 + 8;
     const char *pname = jstr(cJSON_GetArrayItem(config_get("printers"), 0), "name", "Creality K1");
-    txt_in(S.bar, pname, 20, t->text, true, 14, 6, nw, 26, LV_TEXT_ALIGN_LEFT);
+    S.name = txt_in(S.bar, pname, 20, t->text, true, 14, 6, nw, 26, LV_TEXT_ALIGN_LEFT);
     S.dot = rect(S.bar, 14, 39, 10, 10, t->ok, 5);
     S.state = txt_in(S.bar, "", 15, t->muted, false, 31, 32, nw - 17, 22, LV_TEXT_ALIGN_LEFT);
+    light_update();
 
     /* zone des pages */
     int x = bx + 12, y = 60;
@@ -690,6 +723,7 @@ void ui_init(lv_display_t *disp)
 /* ------------------------------------------------------------ boucle */
 static void bar_refresh(void)
 {
+    light_update();
     set_text(S.state, state_label());
     lv_obj_set_style_bg_color(S.dot, C(state_color()), 0);
     btn_set_enabled(S.estop, ui_usable());

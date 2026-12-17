@@ -58,6 +58,7 @@ typedef struct {
     char elapsed[24], remaining[24], eta[8];
     int speed, flow, fan;
     bool has_fan;
+    double light;               /* lumière, de 0 à 1 ; -1 si inconnue */
     double zoff;
     double pos[3];
     char homed[4];
@@ -102,7 +103,7 @@ typedef struct {
 /* ce qui a changé depuis le dernier appel à printer_take_changes() */
 enum {
     CH_STATE = 1, CH_STRUCT = 2, CH_FILES = 4, CH_HISTORY = 8, CH_LOG = 16, CH_PROMPT = 32,
-    CH_THUMB = 64, CH_FILAMENT = 128, CH_PRESETS = 256, CH_CFS = 512
+    CH_THUMB = 64, CH_FILAMENT = 128, CH_PRESETS = 256, CH_CFS = 512, CH_LIGHT = 1024
 };
 
 typedef struct {
@@ -123,6 +124,7 @@ typedef struct {
     filament_t fil;
     cfs_t cfs;
     bool cfs_unload_macro, cfs_refresh_macro;
+    bool light;                 /* bouton de la lumière dans le bandeau */
     /* aperçu de la pièce en cours : pixels BGRA (ordre LVGL ARGB8888), recadrés sur la pièce */
     uint8_t *thumb; int thumb_w, thumb_h; unsigned thumb_serial;
     /* historique : température et consigne */
@@ -173,6 +175,8 @@ void pr_filament_seen(void);
 void pr_cfs_refresh(void);
 void pr_cfs_load(int slot);
 void pr_cfs_unload(void);
+/* lumière : macro TOGGLE_LED (ou voisine), sinon éteint → 30 → 60 → 100 % sur output_pin LED */
+void pr_light_toggle(void);
 bool cfs_actions_allowed(void);
 
 #endif

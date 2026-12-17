@@ -42,6 +42,10 @@ Edit the file from Fluidd or Mainsail (configuration tab, `zebu-screen` folder),
 | `touch` | Touch in the wrong direction: `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Touch device, `/dev/input/event0` by default |
 | `wpa_supplicant` | wpa_supplicant socket folder, `/var/run/wpa_supplicant` by default |
+| `light` | `false` hides the light key |
+| `light_macros` | Light macros recognised, the first one present is used: `TOGGLE_LED`, `LED_TOGGLE`, `TOGGLE_LIGHT`, `LIGHT_TOGGLE`, `TOGGLE_CASELIGHT`, `TOGGLE_LED2` |
+| `light_pin` | Without a macro: the `output_pin` the screen drives, `LED` by default (the K1's) |
+| `light_levels` | Without a macro: brightness steps, from 0 to 1, before going back to off. `[0.3, 0.6, 1.0]` by default |
 | `cfs_actions` | `true`: load a CFS slot and unload from the screen. `false` by default (display only) |
 | `cfs_material_db` | CFS material database, `/usr/data/creality/userdata/box/material_database.json` by default |
 

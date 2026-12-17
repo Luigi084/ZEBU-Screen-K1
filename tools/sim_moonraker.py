@@ -129,6 +129,7 @@ class Sim:
         self.cams, self.cam = a.cam, Cameras(a.port + 100, self.thumbs[list(FILES)[0]])
         # CFS de Creality (objet « box ») : A décrite par RFID, B décrite, C sans étiquette, D vide
         self.cfs = a.cfs
+        self.led = None if a.no_led else 0.0    # K1 : [output_pin LED], sans macro de lumière
         self.box = {"vender": ["Creality", "Creality", "-1", "-1"], "material_type": ["101001", "104001", "-1", "-1"],
                     "color_value": ["0E14E2C", "0F2F2F2", "0F5A623", "-1"], "remain_len": ["212", "86", "-1", "-1"]}
         self.t_cmd = "T1A" if a.state != "standby" else ""
@@ -168,6 +169,8 @@ class Sim:
         st["extruder"]["can_extrude"] = HEATERS["extruder"][0] > 170
         for k, t in SENSORS.items():
             st[k] = {"temperature": t}
+        if self.led is not None:
+            st["output_pin LED"] = {"value": self.led}
         if self.cfs:
             off = {"state": "None", "version": "-1"}
             st["box"] = {"state": "connect", "t_command": self.t_cmd,
@@ -194,7 +197,11 @@ class Sim:
                 continue
             c, kv = w[0].upper(), dict(x.split("=", 1) for x in w[1:] if "=" in x)
             num = {x[0].upper(): float(x[1:]) for x in w[1:] if re.fullmatch(r"[A-Za-z]-?[\d.]+", x)}
-            if self.cfs and re.fullmatch(r"T[0-3]", c):
+            if c == "TOGGLE_LED" and self.led is not None:
+                self.led = 0.3 if self.led < 0.15 else 0.0
+            elif c == "SET_PIN" and kv.get("PIN") == "LED" and self.led is not None:
+                self.led = max(0.0, min(1.0, float(kv.get("VALUE", 0))))
+            elif self.cfs and re.fullmatch(r"T[0-3]", c):
                 await asyncio.sleep(1.0)
                 self.t_cmd = "T1" + "ABCD"[int(c[1])]
                 await self.say(f"// CFS : emplacement {'ABCD'[int(c[1])]} chargé")
@@ -345,6 +352,8 @@ class Sim:
             if not BARE:
                 st.update({"bed_mesh": {"speed": 200}, "resonance_tester": {"min_freq": 5.0, "max_freq": 133.0}, "adxl345": {},
                            "probe_eddy_current btt_eddy": {}, "input_shaper": {"shaper_type_x": "mzv", "shaper_freq_x": 48.0, "shaper_freq_y": 0.0}})
+            if self.led is not None:
+                st["output_pin led"] = {"pin": "PB0", "pwm": True, "cycle_time": 0.01, "value": 1.0, "scale": 1.0}
             st.update({"gcode_macro " + k.lower(): {"description": v or "G-Code macro", "gcode": BODY.get(k, "")} for k, v in MACROS.items()})
             return {"status": {"configfile": {"settings": st}}}
         if m == "printer.objects.subscribe":
@@ -445,7 +454,12 @@ async def main():
     ap.add_argument("--web", default="", help="préréglages : fluidd ou mainsail")
     ap.add_argument("--at", type=float, default=0.37)
     ap.add_argument("--cfs", action="store_true", help="CFS de Creality branché (objet box)")
+    ap.add_argument("--no-led", action="store_true", help="sans [output_pin LED] (lumière des K1)")
+    ap.add_argument("--light-macro", action="store_true", help="macro TOGGLE_LED qui pilote output_pin LED")
     a = ap.parse_args()
+    if a.light_macro:
+        MACROS["TOGGLE_LED"] = "Lumiere"
+        BODY["TOGGLE_LED"] = "\n{% set v = printer['output_pin LED'].value %}\n{% if v < 0.15 %}\n  SET_PIN PIN=LED VALUE=0.3\n{% else %}\n  SET_PIN PIN=LED VALUE=0\n{% endif %}"
     global WEB, BARE
     WEB, BARE = a.web, a.bare
     if a.real_macros:

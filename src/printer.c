@@ -476,6 +476,130 @@ static void gcode_help_cb(cJSON *r, const char *err, void *ctx)
     }
 }
 
+/* ------------------------------------------------------------ lumière */
+static struct {
+    char macro[96];             /* macro qui s'en charge, sinon vide */
+    char src[96];               /* objet Klipper qui dit l'intensité */
+    char pin[64];               /* output_pin piloté directement, sans macro */
+    double scale;               /* « scale » de cet output_pin */
+    bool pwm;
+} L;
+
+static const char *obj_ci(const char *kinds, const char *name)
+{
+    /* objet « <genre> <nom> » de Klipper, sans tenir compte de la casse ; kinds : genres séparés par | */
+    cJSON *it;
+    cJSON_ArrayForEach(it, X.objs) {
+        if (!cJSON_IsString(it)) continue;
+        const char *o = it->valuestring, *sp = strchr(o, ' ');
+        if (!sp || strcasecmp(sp + 1, name)) continue;
+        size_t kl = (size_t)(sp - o);
+        for (const char *k = kinds; *k;) {
+            const char *e = strchr(k, '|');
+            size_t n = e ? (size_t)(e - k) : strlen(k);
+            if (n == kl && !strncasecmp(o, k, n)) return o;
+            if (n > 1 && k[n - 1] == '*' && kl >= n - 1 && !strncasecmp(o, k, n - 1)) return o;
+            k += n + (e ? 1 : 0);
+        }
+    }
+    return NULL;
+}
+
+/* nom après « KEY= » sur une ligne qui commence par cmd */
+static bool line_arg(const char *text, const char *cmd, const char *key, char *out, size_t n)
+{
+    for (const char *l = text; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
+        while (*l == ' ' || *l == '\t') l++;
+        size_t cl = strlen(cmd);
+        if (strncasecmp(l, cmd, cl) || (l[cl] != ' ' && l[cl] != '\t')) continue;
+        const char *e = strchr(l, '\n');
+        size_t ll = e ? (size_t)(e - l) : strlen(l);
+        char line[256];
+        if (ll >= sizeof line) ll = sizeof line - 1;
+        memcpy(line, l, ll);
+        line[ll] = 0;
+        char *k = strcasestr(line, key);
+        while (k && k > line && k[-1] != ' ' && k[-1] != '\t') k = strcasestr(k + 1, key);
+        if (!k) continue;
+        k += strlen(key);
+        size_t i = 0;
+        while ((isalnum((unsigned char)k[i]) || k[i] == '_') && i + 1 < n) { out[i] = k[i]; i++; }
+        out[i] = 0;
+        if (i) return true;
+    }
+    return false;
+}
+
+static void light_setup(cJSON *sub, cJSON *st)
+{
+    memset(&L, 0, sizeof L);
+    P.light = false;
+    if (!config_bool("light", true)) return;
+    cJSON *it;
+    cJSON_ArrayForEach(it, jobj(cfg.data, "light_macros")) {
+        if (!cJSON_IsString(it)) continue;
+        const char *m = macro_named(it->valuestring);
+        if (m) { scopy(L.macro, m, sizeof L.macro); break; }
+    }
+    char name[64];
+    const char *o = NULL;
+    if (L.macro[0]) {
+        const char *text = macro_text(L.macro);
+        if (line_arg(text, "SET_PIN", "PIN=", name, sizeof name)) o = obj_ci("output_pin|pwm_tool", name);
+        else if (line_arg(text, "SET_LED", "LED=", name, sizeof name)) o = obj_ci("neopixel|dotstar|led|pca*", name);
+    } else {
+        /* sans macro : l'output_pin de la lumière (LED sur les K1), piloté par l'écran */
+        o = obj_ci("output_pin", config_str("light_pin", "LED"));
+        if (!o) return;
+        char low[96];
+        scopy(low, o, sizeof low);
+        for (char *c = low; *c; c++) *c = (char)tolower((unsigned char)*c);
+        cJSON *s = jobj(st, low);
+        L.scale = jnum(s, "scale", 1);
+        if (L.scale <= 0) L.scale = 1;
+        L.pwm = jbool(s, "pwm", false);
+        scopy(L.pin, o + 11, sizeof L.pin);
+    }
+    if (o) {
+        scopy(L.src, o, sizeof L.src);
+        if (!jobj(sub, o)) cJSON_AddNullToObject(sub, o);
+    }
+    P.light = true;
+}
+
+static double light_level(void)
+{
+    if (!L.src[0]) return -1;
+    cJSON *s = raw(L.src);
+    cJSON *v = jobj(s, "value");
+    if (cJSON_IsNumber(v)) return CLAMP(v->valuedouble, 0, 1);
+    cJSON *cd = jobj(s, "color_data"), *led, *x;
+    if (!cJSON_IsArray(cd) || !cJSON_GetArraySize(cd)) return -1;
+    double m = 0;
+    cJSON_ArrayForEach(led, cd) cJSON_ArrayForEach(x, led) if (cJSON_IsNumber(x) && x->valuedouble > m) m = x->valuedouble;
+    return CLAMP(m, 0, 1);
+}
+
+void pr_light_toggle(void)
+{
+    if (L.macro[0]) { pr_gcode(L.macro); return; }
+    if (!L.pin[0]) return;
+    double cur = P.s.light < 0 ? 0 : P.s.light, next = 0;
+    if (!L.pwm) next = cur > 0 ? 0 : 1;
+    else {
+        /* niveau suivant de light_levels, puis éteint */
+        cJSON *it;
+        cJSON_ArrayForEach(it, jobj(cfg.data, "light_levels")) {
+            if (!cJSON_IsNumber(it)) continue;
+            double v = CLAMP(it->valuedouble, 0, 1);
+            if (v > cur + 0.02) { next = v; break; }
+        }
+    }
+    char g[128];
+    snprintf(g, sizeof g, "SET_PIN PIN=%s VALUE=%.3f", L.pin, next * L.scale);
+    pr_gcode(g);
+}
+
 static void cfs_macros(void)
 {
     P.cfs_unload_macro = macro_named("BOX_QUIT_MATERIAL") != NULL;
@@ -555,6 +679,7 @@ static void build_structure(cJSON *sub, cJSON *st)
         cJSON_AddStringToObject(X.gcodes, up, jstr(c, "gcode", ""));
     }
     apply_presets();
+    light_setup(sub, st);
 
     heater_t hs[MAX_HEATERS];
     int n = 0;
@@ -968,6 +1093,8 @@ static void compute(void)
         s->fan = (int)lround(jnum(fan, "value", 0) * 100);
         s->has_fan = true;
     } else { s->fan = 0; s->has_fan = false; }
+    double lv = light_level();
+    if (lv != s->light) { s->light = lv; changed(CH_LIGHT); }
     s->zoff = jnum(cJSON_GetArrayItem(jobj(gm, "homing_origin"), 2), NULL, 0);
     for (int i = 0; i < 3; i++) s->pos[i] = jnum(cJSON_GetArrayItem(gp, i), NULL, 0);
     scopy(s->homed, jstr(th, "homed_axes", ""), sizeof s->homed);

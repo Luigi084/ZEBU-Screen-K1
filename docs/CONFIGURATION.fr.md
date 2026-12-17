@@ -42,6 +42,10 @@ Le fichier se modifie depuis Fluidd ou Mainsail (onglet de configuration, dossie
 | `touch` | Tactile mal orienté : `{"swap_xy": false, "invert_x": false, "invert_y": false}` |
 | `touch_device` | Périphérique tactile, `/dev/input/event0` par défaut |
 | `wpa_supplicant` | Dossier des sockets de wpa_supplicant, `/var/run/wpa_supplicant` par défaut |
+| `light` | `false` pour masquer le bouton de la lumière |
+| `light_macros` | Macros de lumière reconnues, la première présente sert : `TOGGLE_LED`, `LED_TOGGLE`, `TOGGLE_LIGHT`, `LIGHT_TOGGLE`, `TOGGLE_CASELIGHT`, `TOGGLE_LED2` |
+| `light_pin` | Sans macro : l'`output_pin` piloté par l'écran, `LED` par défaut (celui des K1) |
+| `light_levels` | Sans macro : intensités successives, de 0 à 1, avant de revenir à éteint. `[0.3, 0.6, 1.0]` par défaut |
 | `cfs_actions` | `true` : charger un emplacement du CFS et retirer le filament depuis l'écran. `false` par défaut (affichage seul) |
 | `cfs_material_db` | Base de matières du CFS, `/usr/data/creality/userdata/box/material_database.json` par défaut |
 

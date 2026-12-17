@@ -15,6 +15,7 @@
 - Six langues : français, anglais, allemand, espagnol, italien, portugais.
 - Reprend vos macros `PREHEAT_…`, ou vos préréglages de température de Fluidd ou Mainsail.
 - Chargement et déchargement du filament, buse chauffée d'abord.
+- Lumière de la K1 en haut de l'écran : éteinte, 30 %, 60 %, 100 % à chaque appui, sans rien changer à `printer.cfg`. L'ampoule dit si c'est allumé, le trait à combien. Si vous avez une macro `TOGGLE_LED`, c'est elle qui sert.
 - **CFS** de Creality, s'il est branché : les quatre bobines (couleur, matière, mètres restants) sur l'accueil, pendant l'impression et dans Filament. Lecture seule par défaut : [le CFS](#le-cfs).
 - Wi-Fi réglable depuis l'écran, clavier compris. Un nouveau réseau n'est enregistré qu'une fois la connexion réussie : un mauvais mot de passe ne coupe jamais la K1 du réseau.
 - Fenêtres `action:prompt` des macros.

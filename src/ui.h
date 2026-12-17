@@ -69,6 +69,8 @@ lv_obj_t *scroller(lv_obj_t *parent, int x, int y, int w, int h);
 
 /* dessus d'une touche, pour y poser d'autres éléments */
 lv_obj_t *btn_cap(lv_obj_t *b);
+/* couleur de l'icône d'une touche, quel que soit son état */
+void btn_set_tint(lv_obj_t *b, rgb_t c);
 /* pastille ronde d'un emplacement du CFS : couleur, vide en pointillé, « ? » sans couleur */
 lv_obj_t *swatch(lv_obj_t *parent, int x, int y, int d);
 void swatch_set(lv_obj_t *o, const cfs_slot_t *s, bool active);
