@@ -2,6 +2,7 @@
  * Même calcul que zscreen/theme.py de ZEBU Screen.
  * Copyright (C) 2026 Luigi Laplace - GPL-3.0-or-later */
 #include "theme.h"
+#include "patterns.h"
 #include "util.h"
 
 #include <dirent.h>
@@ -129,6 +130,13 @@ bool theme_parse(const cJSON *raw, const char *id, const char *path, theme_t *t,
     t->relief = CLAMP((int)jnum(raw, "relief", 4), 0, 6);
     t->order = (int)jnum(raw, "order", 100);
     t->carbon = strcmp(jstr(raw, "background", "plain"), "carbon") == 0;
+    /* motif : un nom inconnu est ignoré (l'image de fond, prévue pour les versions plus anciennes, n'est pas prise ici) */
+    cJSON *pat = jobj(raw, "pattern");
+    if (pat && !cJSON_IsString(pat)) { snprintf(err, errlen, "« pattern » doit être un nom de motif"); return false; }
+    scopy(t->pattern, jstr(raw, "pattern", ""), sizeof t->pattern);
+    if (t->pattern[0] && !pattern_known(t->pattern)) t->pattern[0] = 0;
+    t->pattern_relief = CLAMP((int)jnum(raw, "pattern_relief", 50), 0, 100);
+    t->pattern_scale = CLAMP((int)jnum(raw, "pattern_scale", 100), 50, 200);
     const char *img = jstr(raw, "background_image", "");
     if (img[0] && path) {
         if (img[0] == '/') scopy(t->background_image, img, sizeof t->background_image);

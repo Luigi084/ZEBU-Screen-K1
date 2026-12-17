@@ -18,6 +18,8 @@ typedef struct {
     int radius, relief;
     bool dark;
     bool carbon;            /* fond « fibre de carbone » */
+    char pattern[16];       /* motif dessiné : gradient, honeycomb, treadplate, carbon3d ; vide : aucun */
+    int pattern_relief, pattern_scale;
     char background_image[512];
 } theme_t;
 

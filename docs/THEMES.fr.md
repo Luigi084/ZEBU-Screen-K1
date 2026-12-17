@@ -42,12 +42,14 @@ D'autres thèmes se téléchargent depuis l'écran : Réglages → Thème → Pl
 | `relief` | Épaisseur des boutons, 0 (plat) à 6 | 4 |
 | `background` | `plain` (uni) ou `carbon` (fibre) | `plain` |
 | `background_image` | Image de fond, chemin relatif au fichier | aucune |
+| `pattern` | Motif dessiné par l'écran : `gradient`, `honeycomb`, `treadplate` ou `carbon3d` ; il remplace l'image | aucun |
+| `pattern_relief`, `pattern_scale` | Relief du motif, 0 à 100 ; taille, 50 à 200 | 50, 100 |
 | `order` | Place dans la liste des thèmes | à la fin |
 | `font`, `font_display` | Polices des textes et des chiffres | Barlow, Barlow Condensed |
 
 Toutes les couleurs s'écrivent `#rrggbb`.
 
-Sur la K1 : `font`, `font_display` et `background_image` sont ignorés (polices Barlow intégrées, pas d'image de fond).
+Sur la K1 : `font`, `font_display` et `background_image` sont ignorés (polices Barlow intégrées, pas d'image de fond). Les motifs (`pattern`), eux, sont dessinés : c'est la façon d'avoir un fond travaillé sur la K1.
 
 ## Règles à respecter
 

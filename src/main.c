@@ -309,6 +309,7 @@ int main(int argc, char **argv)
                 scopy(P.fil.stage, "move", sizeof P.fil.stage);
                 scopy(P.fil.action, feed_demo, sizeof P.fil.action);
                 P.fil.hot = true;
+                P.fil.feed = strcmp(feed_demo, "unload") ? 6 : -10;
             }
             if (filament) { U.filament = true; ui_reload_page(); }
             if (page) ui_go(page);

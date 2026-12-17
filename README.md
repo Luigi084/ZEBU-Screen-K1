@@ -14,8 +14,8 @@
 - **Dark grey** (default) and **Light grey** themes matching the K1, plus ZEBU Screen's nine. One theme = one four-line file: [make a theme](docs/THEMES.md).
 - Six languages: French, English, German, Spanish, Italian, Portuguese.
 - Uses your `PREHEAT_…` macros, or your Fluidd or Mainsail temperature presets.
-- Filament load and unload, nozzle heated first, with an animated extruder: the block glows while heating, the gears turn, the filament goes down and flows (or comes back up).
-- Themes to download from the screen: Settings → Theme → More themes ([ZEBU-Screen-themes](https://github.com/Luigi084/ZEBU-Screen-themes) catalogue). On the K1, only the colours are used, not background images.
+- Filament load and unload, nozzle heated first, with an animated extruder: the block glows while heating, then the filament moves at the extruder's real speed, read from Klipper.
+- Themes to download from the screen: Settings → Theme → More themes ([ZEBU-Screen-themes](https://github.com/Luigi084/ZEBU-Screen-themes) catalogue). On the K1, background patterns are drawn by the screen; background pictures are not used.
 - K1 light at the top of the screen: off, 30 %, 60 %, 100 % on each press, with no change to `printer.cfg`. The bulb tells whether it is on, the line how bright. If you have a `TOGGLE_LED` macro, that is what it uses.
 - Creality **CFS**, when connected: its four spools (colour, material, metres left) on the home page, during the print and in Filament. Read only by default: [the CFS](#the-cfs).
 - Wi-Fi set from the screen, keyboard included. A new network is only saved once the connection works: a wrong password never takes the K1 off the network.

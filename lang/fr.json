@@ -261,5 +261,6 @@
  "No Internet connection, or GitHub does not answer.": "Pas de connexion Internet, ou GitHub ne répond pas.",
  "The catalogue is not published yet.": "Le catalogue n'est pas encore publié.",
  "The catalogue is unreadable.": "Le catalogue est illisible.",
- "This catalogue needs a newer ZEBU Screen: install the update.": "Ce catalogue demande un ZEBU Screen plus récent : installez la mise à jour."
+ "This catalogue needs a newer ZEBU Screen: install the update.": "Ce catalogue demande un ZEBU Screen plus récent : installez la mise à jour.",
+ "Temperature settling": "Stabilisation de la température"
 }

@@ -684,10 +684,13 @@ static void filament_refresh(unsigned ch)
         double goal = fil_goal();
         char tg[12];
         snprintf(tg, sizeof tg, "%ld", lround(goal));
-        set_text(F.w_text, !heating ? (!strcmp(P.fil.action, "load") ? tr("Loading filament") : tr("Unloading filament"))
+        /* la buse a sa température, la macro attend encore qu'elle se stabilise */
+        bool settling = !strcmp(P.fil.stage, "move") && !P.fil.hot && goal > 0 && t && t->t >= goal - 2;
+        set_text(F.w_text, settling ? tr("Temperature settling")
+                           : !heating ? (!strcmp(P.fil.action, "load") ? tr("Loading filament") : tr("Unloading filament"))
                            : goal > 0 ? trf("Nozzle heating to %1°", tg, NULL) : tr("Nozzle heating"));
         double now_t = t ? t->t : 0;
-        feed_set(F.w_feed, strcmp(P.fil.action, "unload") != 0, !heating && !U.asleep,
+        feed_set(F.w_feed, strcmp(P.fil.action, "unload") != 0, true, P.fil.feed, P.fil.feed != 0 && !U.asleep,
                  heating ? CLAMP((now_t - 30) / LV_MAX(1.0, (goal > 0 ? goal : 200) - 30), 0.0, 1.0) : 1.0);
         if (F.w_bar) lv_obj_set_style_opa(F.w_bar, goal > 0 ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         if (F.w_fill && t) {

@@ -27,10 +27,12 @@ More themes can be downloaded from the screen: Settings → Theme → More theme
 | `relief` | button depth, 0 (flat) to 6 | 4 |
 | `background` | `plain` or `carbon` | `plain` |
 | `background_image` | picture, path relative to the file | none |
+| `pattern` | pattern drawn by the screen: `gradient`, `honeycomb`, `treadplate` or `carbon3d`; replaces the picture | none |
+| `pattern_relief`, `pattern_scale` | pattern relief, 0 to 100; size, 50 to 200 | 50, 100 |
 | `order` | place in the theme list | last |
 | `font`, `font_display` | text and number fonts | Barlow, Barlow Condensed |
 
 Colours are written `#rrggbb`. The checker wants a contrast of 7 for `text` on `bg`, 4.5 for text on
 buttons and secondary text, 3 for status colours. The emergency button stays red in every theme.
 
-On the K1: `font`, `font_display` and `background_image` are ignored (built-in Barlow fonts, no background picture).
+On the K1: `font`, `font_display` and `background_image` are ignored (built-in Barlow fonts, no background picture). Patterns (`pattern`) are drawn, though: that is how to get a textured background on the K1.

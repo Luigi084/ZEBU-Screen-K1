@@ -129,6 +129,7 @@ class Sim:
         self.cams, self.cam = a.cam, Cameras(a.port + 100, self.thumbs[list(FILES)[0]])
         # CFS de Creality (objet « box ») : A décrite par RFID, B décrite, C sans étiquette, D vide
         self.cfs = a.cfs
+        self.ev = 0.0
         self.led = None if a.no_led else 0.0    # K1 : [output_pin LED], sans macro de lumière
         self.box = {"vender": ["Creality", "Creality", "-1", "-1"], "material_type": ["101001", "104001", "-1", "-1"],
                     "color_value": ["0E14E2C", "0F2F2F2", "0F5A623", "-1"], "remain_len": ["212", "86", "-1", "-1"]}
@@ -169,6 +170,7 @@ class Sim:
         st["extruder"]["can_extrude"] = HEATERS["extruder"][0] > 170
         for k, t in SENSORS.items():
             st[k] = {"temperature": t}
+        st["motion_report"] = {"live_extruder_velocity": self.ev}
         if self.led is not None:
             st["output_pin LED"] = {"value": self.led}
         if self.cfs:
@@ -233,7 +235,9 @@ class Sim:
                         raise ValueError("Extrude below minimum temp")
                     if abs(num["E"]) > 50:
                         raise ValueError("Extrude only move too long")
-                    await asyncio.sleep(abs(num["E"]) / num["F"] * 6)
+                    self.ev = (1 if num["E"] > 0 else -1) * num["F"] / 60      # mm/s, pour motion_report
+                    await asyncio.sleep(abs(num["E"]) / num["F"] * 30)     # moitié du temps réel
+                    self.ev = 0.0
                 for i, a in enumerate("XYZ"):
                     if a in num:
                         v = self.pos[i] + num[a] if rel else num[a]
@@ -346,6 +350,9 @@ class Sim:
             if self.cfs:
                 h.update(BOX_QUIT_MATERIAL="Unload", BOX_INFO_REFRESH="Refresh")
             return h
+        if m == "printer.objects.query" and "configfile" not in (p.get("objects") or {}):
+            now = self.status()
+            return {"status": {k: now[k] for k in (p.get("objects") or {}) if k in now}}
         if m == "printer.objects.query":
             st = {k: {"max_temp": h[2]} for k, h in HEATERS.items()}
             st["extruder"]["max_extrude_only_distance"] = 50.0
@@ -409,13 +416,27 @@ class Sim:
     async def client(self, ws):
         self.clients.add(ws)
         try:
-            async for raw in ws:
-                q = json.loads(raw)
+            # comme Klipper : le G-code s'exécute à la suite, mais les questions ont leur réponse pendant ce temps
+            lock, tasks = asyncio.Lock(), set()
+
+            async def answer(q):
                 try:
                     r = {"result": await self.rpc(q["method"], q.get("params") or {})}
                 except Exception as e:
                     r = {"error": {"code": 400, "message": str(e)}}
                 await ws.send(json.dumps({"jsonrpc": "2.0", "id": q["id"], **r}))
+
+            async def script(q):
+                async with lock:
+                    await answer(q)
+            async for raw in ws:
+                q = json.loads(raw)
+                if q["method"] == "printer.gcode.script":
+                    t = asyncio.create_task(script(q))
+                    tasks.add(t)
+                    t.add_done_callback(tasks.discard)
+                else:
+                    await answer(q)
         finally:
             self.clients.discard(ws)
 

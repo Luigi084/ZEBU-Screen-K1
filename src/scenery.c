@@ -470,13 +470,15 @@ void sky_run(lv_obj_t *obj, bool on, float level)
 #define BLOCK 214.0
 #define TIP 286.0
 #define FLOOR 331.0
-#define SPEED 46.0
 
 typedef struct {
     lv_obj_t *obj;
     lv_timer_t *timer;
-    bool load, running;
-    double heat, t, last;
+    bool load, running, active;
+    double heat, speed, last;
+    double travel;              /* chemin des poulies, négatif vers le haut */
+    double tip;                 /* bout du filament */
+    double melted;              /* secondes de coulée */
     rgb_t filament, hot, metal, plate, inner, ink;
     /* le cadre sur l'écran, pendant le dessin */
     lv_layer_t *layer;
@@ -529,15 +531,34 @@ static void f_line(feed_t *f, double x1, double y1, double x2, double y2, rgb_t 
     /* presque horizontal ou vertical : LVGL le dessine de travers (trait qui déborde), on le redresse */
     if (fabs((double)(d.p2.y - d.p1.y)) < 0.5) d.p2.y = d.p1.y;
     if (fabs((double)(d.p2.x - d.p1.x)) < 0.5) d.p2.x = d.p1.x;
+    /* et toujours de gauche à droite (de haut en bas) : à l'envers, un trait droit déborde aussi */
+    if (d.p1.x > d.p2.x || (d.p1.x == d.p2.x && d.p1.y > d.p2.y)) {
+        lv_point_precise_t q = d.p1;
+        d.p1 = d.p2;
+        d.p2 = q;
+    }
     lv_draw_line(f->layer, &d);
 }
 
-static double feed_tip(feed_t *f)
+static double feed_tip(feed_t *f) { return f->tip; }
+
+static void feed_reset(feed_t *f)
 {
-    double run = SPEED * f->t;
-    if (f->load) return fmin(TIP, GEAR_Y + 6 + run);
-    return TIP - 14 - fmod(run, TIP + 60);
+    f->travel = 0;
+    f->tip = f->load ? GEAR_Y + 6 : TIP;
+    f->melted = 0;
 }
+
+/* vitesse réelle (mm/s) → unités du cadre par seconde, dans des limites agréables à l'œil */
+static double feed_pace(feed_t *f)
+{
+    double v = f->speed;
+    if (v == 0) return 0;
+    double a = fmax(26.0, fmin(v > 0 ? 90.0 : 60.0, fabs(v) * (v > 0 ? 6 : 3.5)));
+    return v > 0 ? a : -a;
+}
+
+static bool feed_flowing(feed_t *f) { return f->running && f->speed > 0 && f->tip >= TIP; }
 
 static void feed_gear(feed_t *f, double x, double a)
 {
@@ -563,10 +584,8 @@ static void feed_gear(feed_t *f, double x, double a)
 static void feed_strand(feed_t *f)
 {
     double cx = FCX, tip = feed_tip(f), melt = BLOCK + 8;
-    int way = f->load ? 1 : -1;
     rgb_t soft = mix(f->filament, f->hot, 0.75);
-    double fade = way < 0 ? fmin(1.0, fmod(SPEED * f->t, TIP + 60) / 18) : 1.0;
-    lv_opa_t opa = (lv_opa_t)lround(255 * (f->running ? fade : 1.0));
+    lv_opa_t opa = LV_OPA_COVER;
     if (tip > 0) f_rect(f, cx - 6.5, 0, 13, fmin(tip, melt), f->filament, 0, opa);
     if (tip > melt) {
         f_rect(f, cx - 6.5, melt - 0.5, 13, fmin(tip, BLOCK + 50) - melt + 0.5, soft, 0, opa);
@@ -575,8 +594,9 @@ static void feed_strand(feed_t *f)
     /* stries : on voit le filament avancer */
     int lum = (int)(0.299 * ((f->filament >> 16) & 255) + 0.587 * ((f->filament >> 8) & 255) + 0.114 * (f->filament & 255));
     rgb_t shine = mix(f->filament, lum < 150 ? 0xffffff : 0x000000, 0.35);
-    double y = fmod(way * SPEED * f->t, 17.0);
-    if (y > 0) y -= 17;
+    double y = fmod(f->travel, 17.0);
+    if (y < 0) y += 17;
+    y -= 17;
     for (; y < fmin(tip, melt) - 5; y += 17)
         if (y > 0) f_line(f, cx - 5.2, y + 4, cx + 5.2, y, shine, 2.2, false, opa);
 }
@@ -584,7 +604,7 @@ static void feed_strand(feed_t *f)
 static void feed_melt(feed_t *f)
 {
     /* le fil qui coule sous la buse, puis s'enroule en petit tas */
-    double cx = FCX, t = f->t - (TIP - GEAR_Y - 6) / SPEED;
+    double cx = FCX, t = f->melted;
     double end = fmin(FLOOR, TIP + 60 * t);
     rgb_t hot = mix(f->filament, f->hot, 0.75);
     if (end >= FLOOR) {
@@ -597,6 +617,7 @@ static void feed_melt(feed_t *f)
         }
         end -= 5 + (rows - 1) * 6.5;
     }
+    if (!feed_flowing(f)) return;           /* plus rien ne sort : il reste le tas */
     double px = cx, py = TIP - 1;
     for (double y = TIP; y < end;) {
         y = fmin(end, y + 3);
@@ -637,18 +658,21 @@ static void feed_draw(lv_event_t *e)
     f_rect(f, cx - 9, 0, 18, BLOCK + 50, f->inner, 0, LV_OPA_COVER);              /* passage, vu en coupe */
     f_rect(f, cx - 4, BLOCK + 48, 8, TIP - BLOCK - 48, f->inner, 0, LV_OPA_COVER);
     feed_strand(f);
-    double turn = SPEED * f->t / PITCH * (f->load ? 1 : -1);
+    double turn = f->travel / PITCH;
     feed_gear(f, cx - PITCH - 7, turn);
     feed_gear(f, cx + PITCH + 7, -turn + M_PI / TEETH);
-    if (f->load && feed_tip(f) >= TIP) feed_melt(f);
+    if (f->melted > 0) feed_melt(f);
 }
 
 static void feed_timer(lv_timer_t *t)
 {
     feed_t *f = lv_timer_get_user_data(t);
-    double now = now_mono();
-    f->t += fmin(0.2, now - f->last);       /* reprend où il en était après un arrêt */
+    double now = now_mono(), dt = fmin(0.2, now - f->last);     /* reprend où il en était après un arrêt */
     f->last = now;
+    double d = feed_pace(f) * dt;
+    f->travel += d;
+    if (d > 0 && f->tip >= TIP) f->melted += dt;
+    f->tip = fmax(-20.0, fmin(TIP, f->tip + d));
     lv_obj_invalidate(f->obj);
 }
 
@@ -665,6 +689,7 @@ lv_obj_t *feed_create(lv_obj_t *parent, int x, int y, int w, int h)
     f->obj = box(parent, x, y, w, h);
     f->load = true;
     f->heat = 1;
+    feed_reset(f);
     f->filament = TH->accent;
     f->hot = TH->hot;
     f->metal = TH->line;
@@ -677,12 +702,14 @@ lv_obj_t *feed_create(lv_obj_t *parent, int x, int y, int w, int h)
     return f->obj;
 }
 
-void feed_set(lv_obj_t *obj, bool load, bool running, double heat)
+void feed_set(lv_obj_t *obj, bool load, bool active, double speed, bool running, double heat)
 {
     feed_t *f = obj ? lv_obj_get_user_data(obj) : NULL;
     if (!f) return;
     bool redraw = false;
-    if (f->load != load) { f->load = load; f->t = 0; redraw = true; }
+    if (f->load != load || (active && !f->active)) { f->load = load; feed_reset(f); redraw = true; }
+    f->active = active;
+    f->speed = speed;
     if (fabs(f->heat - heat) > 0.01) { f->heat = heat; redraw = true; }
     if (running && !f->timer) {
         f->last = now_mono();

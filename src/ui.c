@@ -2,6 +2,7 @@
  * Même organisation que qml/Main.qml de ZEBU Screen.
  * Copyright (C) 2026 Luigi Laplace - GPL-3.0-or-later */
 #include "ui.h"
+#include "patterns.h"
 #include "config.h"
 #include "settings.h"
 #include "updater.h"
@@ -546,18 +547,27 @@ static void night_refresh(void)
 }
 
 /* ------------------------------------------------------------ construction */
+/* fond dessiné une fois dans une image de la taille de l'écran : motif du thème, ou fibre de carbone */
 static void carbon(lv_obj_t *parent)
 {
-    /* fibre de carbone : petit motif répété, dessiné une fois dans une image de la taille de l'écran */
     static uint8_t *buf;
     static lv_image_dsc_t dsc;
+    static char key[96];
+    /* un motif se calcule en une seconde environ sur la K1 : on le garde tant que thème et taille ne changent pas */
+    char k[96];
+    snprintf(k, sizeof k, "%s|%06x|%s|%d|%d|%dx%d", TH->id, (unsigned)TH->bg, TH->pattern, TH->pattern_relief, TH->pattern_scale,
+             U.W, U.H);
+    if (buf && !strcmp(k, key)) goto show;
     free(buf);
     buf = malloc((size_t)U.W * U.H * 4);
+    if (!buf) { key[0] = 0; return; }
+    scopy(key, k, sizeof key);
     rgb_t bg = TH->bg;
     rgb_t a = TH->dark ? mix(bg, 0xffffff, 0.035) : mix(bg, 0xffffff, 0.55);
     rgb_t b = TH->dark ? mix(bg, 0x000000, 0.28) : mix(bg, 0x000000, 0.035);
     const int n = 6;
-    for (int y = 0; y < U.H; y++)
+    if (TH->pattern[0]) pattern_render(buf, U.W, U.H, TH);
+    else for (int y = 0; y < U.H; y++)
         for (int x = 0; x < U.W; x++) {
             int cx = x / n, cy = y / n;
             bool gap = (x % n) == n - 1 || ((y % n) == n - 1 && (y % 2));
@@ -574,6 +584,7 @@ static void carbon(lv_obj_t *parent)
     dsc.data = buf;
     dsc.data_size = (uint32_t)(U.W * U.H * 4);
     lv_image_cache_drop(&dsc);
+show:;
     lv_obj_t *img = lv_image_create(parent);
     lv_image_set_src(img, &dsc);
     lv_obj_set_pos(img, 0, 0);
@@ -595,7 +606,7 @@ static void build(void)
     lv_obj_set_style_text_font(S.scr, font(F_TXT, 17), 0);
 
     S.bg = box(S.scr, 0, 0, U.W, U.H);
-    if (t->carbon) carbon(S.bg);      /* background_image n'est pas pris en charge sur la K1 */
+    if (t->carbon || t->pattern[0]) carbon(S.bg);      /* background_image n'est pas pris en charge sur la K1 */
 
     /* pages choisies dans config.json */
     S.npages = 0;

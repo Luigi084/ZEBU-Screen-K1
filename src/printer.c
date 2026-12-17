@@ -46,11 +46,12 @@ static struct {
     char toast[512], toast_kind[8]; bool has_toast;
     prompt_t building; bool building_on;
     double fil_restore_temp; int fil_restore_fan; bool fil_restore;
-    double fil_since;
+    double fil_since, feed_at, feed_asked;
     unsigned thumb_req;
 } X;
 
 static bool fil_flows(double want);
+static void feed_tick(double now);
 
 static void compute(void);
 static void load_presets(void);
@@ -1120,7 +1121,6 @@ static void compute(void)
 
     /* filament : la buse a-t-elle atteint sa température ? */
     filament_t *f = &P.fil;
-    if (!strcmp(f->stage, "move") && !f->hot && fil_flows(f->target)) { f->hot = true; changed(CH_FILAMENT); }
     if (!strcmp(f->stage, "heat") || !strcmp(f->stage, "move")) {
         if (!strcmp(state, "printing") || !strcmp(state, "error") || !strcmp(state, "offline") ||
             !strcmp(state, "starting")) {
@@ -1174,6 +1174,7 @@ void printer_poll(int timeout_ms)
         if (X.dirty) { X.dirty = false; compute(); }
     }
     if (X.retrying && now >= X.retry_at) { X.retrying = false; check_klippy(); }
+    feed_tick(now);
     if (now >= X.web_at) {                  /* un préréglage modifié dans Fluidd arrive ici en moins d'une minute */
         X.web_at = now + 60;
         if (!strcmp(X.conn, "ready")) load_presets();
@@ -1419,6 +1420,14 @@ static double macro_temp(const char *text)
     return best;
 }
 
+static void set_feed(double v)
+{
+    v = round(v * 10) / 10;
+    if (v != P.fil.feed) { P.fil.feed = v; changed(CH_FILAMENT); }
+    /* il bouge : la chauffe (par la macro) est finie */
+    if (v != 0 && !strcmp(P.fil.stage, "move") && !P.fil.hot) { P.fil.hot = true; changed(CH_FILAMENT); }
+}
+
 static void set_fil(const char *stage, const char *act, double target)
 {
     if (strcmp(P.fil.stage, stage) || strcmp(P.fil.action, act ? act : P.fil.action) || P.fil.target != target) {
@@ -1427,6 +1436,32 @@ static void set_fil(const char *stage, const char *act, double target)
         P.fil.target = target;
         changed(CH_FILAMENT);
     }
+    if (strcmp(stage, "move")) set_feed(0);
+}
+
+/* vitesse réelle de l'extrudeur (motion_report), demandée seulement pendant un chargement :
+ * l'animation suit le filament, pas la consigne */
+static void feed_cb(cJSON *res, const char *err, void *ctx)
+{
+    (void)ctx;
+    X.feed_asked = 0;
+    if (err || strcmp(P.fil.stage, "move")) return;
+    set_feed(jnum(jobj(jobj(res, "status"), "motion_report"), "live_extruder_velocity", 0));
+}
+
+static void feed_tick(double now)
+{
+    if (strcmp(P.fil.stage, "move") || now < X.feed_at) return;
+    X.feed_at = now + 0.15;
+    if (!has_obj("motion_report")) {        /* Klipper ancien : on se fie à la température */
+        if (P.fil.hot || fil_flows(P.fil.target)) set_feed(!strcmp(P.fil.action, "load") ? 6 : -6);
+        return;
+    }
+    if (X.feed_asked > 0 && now - X.feed_asked < 2) return;     /* une question à la fois */
+    X.feed_asked = now;
+    cJSON *p = cJSON_CreateObject(), *o = cJSON_AddObjectToObject(p, "objects"), *a = cJSON_AddArrayToObject(o, "motion_report");
+    cJSON_AddItemToArray(a, cJSON_CreateString("live_extruder_velocity"));
+    if (!mr_call("printer.objects.query", p, feed_cb, NULL)) X.feed_asked = 0;
 }
 
 static void fil_script(const char *act, char *out, size_t n)
@@ -1450,7 +1485,7 @@ static void fil_script(const char *act, char *out, size_t n)
         FEED(-jnum(c, "unload_mm", 80), jnum(c, "speed", 5) * 2);
     }
     #undef FEED
-    snprintf(o, left, "\nM400\nRESTORE_GCODE_STATE NAME=_zebu_filament");
+    snprintf(o, left, "\nRESTORE_GCODE_STATE NAME=_zebu_filament");
 }
 
 static void fil_done_cb(cJSON *res, const char *err, void *ctx)
@@ -1472,9 +1507,14 @@ void fil_run(const char *act, double target)
     if (heats) target = macro_temp(macro_text(fil_macro(action_buf)));   /* celle de la macro, si elle est écrite */
     X.fil_since = now_mono();
     set_fil("move", action_buf, target);
-    P.fil.hot = !heats;
+    P.fil.hot = false;
     char script[2048];
     fil_script(action_buf, script, sizeof script);
+    /* M400 : sans lui, Klipper répond « fini » dès que le mouvement est en file, le filament bougeant encore */
+    {
+        size_t l = strlen(script);
+        snprintf(script + l, sizeof script - l, "\nM400");
+    }
     if (X.fil_restore && fil_macro(action_buf)[0]) {
         size_t l = strlen(script);
         snprintf(script + l, sizeof script - l, "\nSET_HEATER_TEMPERATURE HEATER=extruder TARGET=%g\nM106 S%ld",
